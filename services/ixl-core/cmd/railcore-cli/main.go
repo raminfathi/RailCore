@@ -36,9 +36,9 @@ func main() {
 	}
 
 	fmt.Printf("=== RailCore Auto-Generated Control Table (%s | %d Routes) ===\n\n", ct.NetworkID, len(ct.Routes))
-	fmt.Printf("%-28s | %-10s | %-18s | %-16s | %-24s | %s\n",
+	fmt.Printf("%-32s | %-10s | %-22s | %-18s | %-30s | %s\n",
 		"ROUTE ID", "CLASS", "POINTS", "OVERLAP", "FLANK PROTECTION", "CONFLICTS")
-	fmt.Println(strings.Repeat("-", 125))
+	fmt.Println(strings.Repeat("-", 138))
 
 	for _, r := range ct.Routes {
 		var pts []string
@@ -62,22 +62,31 @@ func main() {
 			flkStr = strings.Join(flk, ", ")
 		}
 
-		fmt.Printf("%-28s | %-10s | %-18s | %-16s | %-24s | %d routes\n",
+		fmt.Printf("%-32s | %-10s | %-22s | %-18s | %-30s | %d routes\n",
 			r.ID, r.MovementClass, strings.Join(pts, ","), ovl, flkStr, len(r.ConflictingRoutes))
 	}
 
-	// Quick Live Vital Safety Verification Demo
+	// Dynamic Vital Safety Smoke Test on the first MAIN route and its first conflict
 	fmt.Println("\n=== Vital Interlocking Live Safety Demo ===")
 	eng := interlocking.NewEngine(&net, ct)
+	var sampleMain *model.Route
+	for i := range ct.Routes {
+		if ct.Routes[i].MovementClass == model.ClassMain && len(ct.Routes[i].ConflictingRoutes) > 0 {
+			sampleMain = &ct.Routes[i]
+			break
+		}
+	}
+	if sampleMain != nil {
+		fmt.Printf("1) Setting route %s:\n", sampleMain.ID)
+		fmt.Printf("   -> %+v\n", eng.CallRoute(sampleMain.EntrySignal, sampleMain.ExitSignal, sampleMain.MovementClass))
 
-	fmt.Println("1) Setting Main Departure S_E1 -> S_BLK_E_EXIT:")
-	fmt.Printf("   -> %+v\n", eng.CallRoute("S_E1", "S_BLK_E_EXIT", model.ClassMain))
-	fmt.Printf("   -> Auto Flank Point P103 = %s | Flank Signal S_E2 LockedRed = %v\n",
-		eng.Points["P103"].Position, len(eng.Signals["S_E2"].LockedRedBy) > 0)
-
-	fmt.Println("2) Attempting Conflicting Shunt S_E2 -> S_BUF_S3 (must be REJECTED):")
-	fmt.Printf("   -> %+v\n", eng.CallRoute("S_E2", "S_BUF_S3", model.ClassShunt))
-
-	fmt.Println("3) Setting Independent Simultaneous Westbound Departure S_W2 -> S_BLK_W_EXIT (must be ACCEPTED):")
-	fmt.Printf("   -> %+v\n", eng.CallRoute("S_W2", "S_BLK_W_EXIT", model.ClassMain))
+		conflictID := sampleMain.ConflictingRoutes[0]
+		for _, r := range ct.Routes {
+			if r.ID == conflictID {
+				fmt.Printf("2) Attempting conflicting route %s (must be REJECTED):\n", r.ID)
+				fmt.Printf("   -> %+v\n", eng.CallRoute(r.EntrySignal, r.ExitSignal, r.MovementClass))
+				break
+			}
+		}
+	}
 }
