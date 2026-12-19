@@ -1,0 +1,115 @@
+import React, { useEffect, useState } from 'react';
+import { api, IXL_WS_URL } from './api/client';
+import { CommandResult, ControlTable, Network, SimulatorSnapshot } from './types/railcore';
+import { TopControlBar } from './components/TopControlBar';
+import { MimicPanel } from './components/MimicPanel';
+import { MareyGraph } from './components/MareyGraph';
+import { ControlTableViewer } from './components/ControlTableViewer';
+import { TechnicianTerminal } from './components/TechnicianTerminal';
+
+export default function App() {
+  const [network, setNetwork] = useState<Network | null>(null);
+  const [controlTable, setControlTable] = useState<ControlTable | null>(null);
+  const [simState, setSimState] = useState<SimulatorSnapshot | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+
+  const showToast = (msg: string, ok = true) => {
+    setToast({ msg, ok });
+    setTimeout(() => setToast((cur) => (cur?.msg === msg ? null : cur)), 4500);
+  };
+
+  const handleCommandFeedback = (res: CommandResult) => {
+    const label = res.accepted ? `ACCEPTED: ${res.message}` : `VITAL REJECTED [${res.code}]: ${res.message}`;
+    showToast(label, res.accepted);
+  };
+
+  // Load static network topology & compiled Control Table once
+  useEffect(() => {
+    const loadStatic = async () => {
+      try {
+        const [net, ct, st] = await Promise.all([api.getNetwork(), api.getControlTable(), api.getState()]);
+        setNetwork(net);
+        setControlTable(ct);
+        setSimState(st);
+      } catch {
+        showToast('Cannot connect to Go IXL Server on http://localhost:8080', false);
+      }
+    };
+    loadStatic();
+  }, []);
+
+  // Auto-reconnecting live WebSocket stream (5 Hz)
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let retryTimer: number | null = null;
+    let alive = true;
+
+    const connect = () => {
+      ws = new WebSocket(IXL_WS_URL);
+      ws.onopen = () => setWsConnected(true);
+      ws.onmessage = (evt) => {
+        try {
+          setSimState(JSON.parse(evt.data) as SimulatorSnapshot);
+        } catch {
+          // ignore malformed frames
+        }
+      };
+      ws.onclose = () => {
+        setWsConnected(false);
+        if (alive) retryTimer = window.setTimeout(connect, 1500);
+      };
+    };
+    connect();
+
+    return () => {
+      alive = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      ws?.close();
+    };
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <TopControlBar state={simState} wsConnected={wsConnected} networkId={network?.network_id ?? ''} />
+
+      {toast && (
+        <div
+          className={`fixed bottom-4 right-4 z-50 max-w-md rounded-lg border px-4 py-2.5 text-xs font-mono shadow-2xl ${
+            toast.ok
+              ? 'border-emerald-500/60 bg-emerald-950/95 text-emerald-200'
+              : 'border-red-500/60 bg-red-950/95 text-red-200'
+          }`}
+        >
+          {toast.msg}
+        </div>
+      )}
+
+      {!network || !controlTable || !simState ? (
+        <div className="flex h-[70vh] flex-col items-center justify-center gap-3 text-slate-400">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />
+          <p className="text-sm font-mono">Connecting to RailCore Vital IXL Server (localhost:8080)...</p>
+          <p className="text-xs text-slate-500">Run: cd services/ixl-core && go run ./cmd/railcore-server</p>
+        </div>
+      ) : (
+        <main className="mx-auto flex max-w-[1600px] flex-col gap-3 p-3">
+          {/* Row 1: Interactive SVG Mimic Panel */}
+          <MimicPanel network={network} state={simState} onCommandFeedback={handleCommandFeedback} />
+
+          {/* Row 2: Live Marey Time-Distance Graph + Technician Fault Terminal */}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <MareyGraph network={network} state={simState} />
+            <TechnicianTerminal network={network} state={simState} onNotify={showToast} />
+          </div>
+
+          {/* Row 3: Live Searchable Control Table Viewer */}
+          <ControlTableViewer
+            controlTable={controlTable}
+            state={simState}
+            onCommandFeedback={handleCommandFeedback}
+          />
+        </main>
+      )}
+    </div>
+  );
+}

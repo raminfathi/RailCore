@@ -140,6 +140,7 @@ func NewSimulator(net *model.Network, eng *interlocking.Engine, trains []TrainCo
 		SpeedMultiplier: 5.0,
 		Paused:          false,
 		ARSEnabled:      true,
+		MareyHistory:    []MareyPoint{},
 		tracksByID:      make(map[string]trackMeta),
 		pointsByTrack:   make(map[string]model.Point),
 		exitSigLookup:   make(map[string]model.Signal),
@@ -208,7 +209,8 @@ func (s *Simulator) indexTopology() {
 func (s *Simulator) loadTrains(configs []TrainConfig) {
 	s.Trains = make(map[string]*TrainRuntime)
 	for _, cfg := range configs {
-		stopsCopy := append([]TimetableStop{}, cfg.Stops...)
+		stopsCopy := make([]TimetableStop, len(cfg.Stops))
+		copy(stopsCopy, cfg.Stops)
 		cfgCopy := cfg
 		cfgCopy.Stops = stopsCopy
 		startMeta := s.tracksByID[cfg.StartTrackID]
@@ -221,6 +223,7 @@ func (s *Simulator) loadTrains(configs []TrainConfig) {
 			Status:         TrainScheduled,
 			CurrentTrackID: cfg.StartTrackID,
 			KmPosition:     initKm,
+			OccupiedTracks: []string{},
 		}
 	}
 }
@@ -234,7 +237,7 @@ func (s *Simulator) Reset() {
 	s.SimTimeSec = 0
 	s.CollisionCount = 0
 	s.DerailmentCount = 0
-	s.MareyHistory = nil
+	s.MareyHistory = []MareyPoint{}
 	s.prevOccupied = make(map[string]bool)
 	s.lastMareySec = -999.0
 	s.loadTrains(s.InitialTrains)
@@ -441,7 +444,6 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 				mustStopAtTrackEnd = true
 			}
 		case model.AspectYellow:
-			// Approach next signal cautiously (prepare to stop within next section)
 			targetSpeedMS = math.Min(targetSpeedMS, 45.0/3.6)
 		case model.AspectCallingOn, model.AspectShuntProceed:
 			targetSpeedMS = math.Min(targetSpeedMS, 20.0/3.6)
@@ -453,7 +455,7 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 				tr.SpeedMS = 0
 				tr.SpeedKmh = 0
 				tr.Status = TrainCompleted
-				tr.OccupiedTracks = nil
+				tr.OccupiedTracks = []string{}
 				return
 			}
 		}
@@ -530,7 +532,7 @@ func (s *Simulator) advanceTrainDistance(tr *TrainRuntime, deltaM float64) {
 			tr.Status = TrainCompleted
 			tr.SpeedMS = 0
 			tr.SpeedKmh = 0
-			tr.OccupiedTracks = nil
+			tr.OccupiedTracks = []string{}
 			return
 		}
 
@@ -549,7 +551,7 @@ func (s *Simulator) advanceTrainDistance(tr *TrainRuntime, deltaM float64) {
 
 	// Compute occupied tracks from [TailDistM, HeadDistM]
 	tailDist := math.Max(0, tr.HeadDistM-tr.Config.LengthM)
-	var occ []string
+	occ := []string{}
 	for _, v := range tr.pathHistory {
 		if v.StartDistM+v.LengthM > tailDist && v.StartDistM <= tr.HeadDistM {
 			occ = append(occ, v.TrackID)
@@ -631,7 +633,7 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 		return
 	}
 	if s.Engine.GetSignalAspect(sig.ID) != model.AspectRed {
-		return // Signal already cleared!
+		return
 	}
 
 	// Only request route when approaching signal (within 1100m) or ready to depart platform
@@ -640,7 +642,7 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 		return
 	}
 	if stop := s.activeStopAtTrack(tr); stop != nil && !stop.Completed {
-		return // Still approaching platform stop, don't clear departure signal yet
+		return
 	}
 
 	// Find candidate MAIN routes starting from sig.ID
@@ -654,7 +656,6 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 		return
 	}
 
-	// Prefer the platform assigned in the train's timetable/AI-TMS plan
 	preferredTrack := ""
 	for _, st := range tr.Config.Stops {
 		if !st.Completed && st.StationID == candidates[0].StationID {
@@ -663,7 +664,6 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 		}
 	}
 
-	// Sort candidates so preferred platform comes first
 	sort.SliceStable(candidates, func(i, j int) bool {
 		iPref := preferredTrack != "" && containsTrack(candidates[i].MainTracks, preferredTrack)
 		jPref := preferredTrack != "" && containsTrack(candidates[j].MainTracks, preferredTrack)
@@ -674,7 +674,6 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 	})
 
 	for _, cand := range candidates {
-		// Anti-deadlock guard for single-track departure: ensure target station has at least one free platform
 		if cand.ExitBlockID != "" && !s.targetStationHasFreePlatform(cand.ExitBlockID, cand.Direction) {
 			continue
 		}
@@ -766,9 +765,19 @@ func (s *Simulator) Snapshot() SimulatorSnapshot {
 	trains := make([]TrainRuntime, 0, len(ids))
 	for _, id := range ids {
 		tr := *s.Trains[id]
-		tr.OccupiedTracks = append([]string{}, tr.OccupiedTracks...)
+		occ := make([]string, len(tr.OccupiedTracks))
+		copy(occ, tr.OccupiedTracks)
+		tr.OccupiedTracks = occ
+
+		stops := make([]TimetableStop, len(tr.Config.Stops))
+		copy(stops, tr.Config.Stops)
+		tr.Config.Stops = stops
+
 		trains = append(trains, tr)
 	}
+
+	marey := make([]MareyPoint, len(s.MareyHistory))
+	copy(marey, s.MareyHistory)
 
 	return SimulatorSnapshot{
 		SimTimeSec:      math.Round(s.SimTimeSec*10) / 10,
@@ -779,7 +788,7 @@ func (s *Simulator) Snapshot() SimulatorSnapshot {
 		DerailmentCount: s.DerailmentCount,
 		Interlocking:    s.Engine.Snapshot(),
 		Trains:          trains,
-		MareyHistory:    append([]MareyPoint{}, s.MareyHistory...),
+		MareyHistory:    marey,
 	}
 }
 
