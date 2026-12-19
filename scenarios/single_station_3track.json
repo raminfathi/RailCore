@@ -1,0 +1,90 @@
+{
+  "network_id": "iust-corridor-st-b",
+  "signaling_system": "THREE_ASPECT",
+  "default_overlap_m": 200,
+  "default_approach_timer_sec": 60,
+  "stations": [
+    {
+      "id": "ST_B",
+      "name": "Station B (3-Track Passing Loop & Siding)",
+      "km_position": 15.0,
+      "tracks": [
+        { "id": "TC_BLK_W", "role": "BLOCK", "length_m": 5000, "max_speed_kmh": 120, "west_track": "", "east_track": "TC_APP_W" },
+        { "id": "TC_APP_W", "role": "APPROACH", "length_m": 1200, "max_speed_kmh": 120, "west_track": "TC_BLK_W", "east_track": "TC_P101" },
+        { "id": "TC_P101", "role": "POINT", "length_m": 200, "max_speed_kmh": 100 },
+        { "id": "TC_M1", "role": "PLATFORM_MAIN", "length_m": 650, "max_speed_kmh": 100, "west_track": "TC_P101", "east_track": "TC_P102" },
+        { "id": "TC_L2", "role": "PLATFORM_LOOP", "length_m": 600, "max_speed_kmh": 40, "west_track": "TC_P101", "east_track": "TC_P103" },
+        { "id": "TC_P103", "role": "POINT", "length_m": 150, "max_speed_kmh": 40 },
+        { "id": "TC_S3", "role": "SIDING", "length_m": 350, "max_speed_kmh": 25, "west_track": "TC_P103", "east_track": "" },
+        { "id": "TC_P102", "role": "POINT", "length_m": 200, "max_speed_kmh": 100 },
+        { "id": "TC_APP_E", "role": "APPROACH", "length_m": 1200, "max_speed_kmh": 120, "west_track": "TC_P102", "east_track": "TC_BLK_E" },
+        { "id": "TC_BLK_E", "role": "BLOCK", "length_m": 5000, "max_speed_kmh": 120, "west_track": "TC_APP_E", "east_track": "" }
+      ],
+      "points": [
+        {
+          "id": "P101",
+          "track_id": "TC_P101",
+          "stem_side": "WEST",
+          "stem_track": "TC_APP_W",
+          "normal_track": "TC_M1",
+          "reverse_track": "TC_L2",
+          "trailable": false,
+          "throw_time_sec": 6,
+          "max_speed_reverse_kmh": 40
+        },
+        {
+          "id": "P103",
+          "track_id": "TC_P103",
+          "stem_side": "WEST",
+          "stem_track": "TC_L2",
+          "normal_track": "TC_P102",
+          "reverse_track": "TC_S3",
+          "flank_escape_reverse": true,
+          "trailable": false,
+          "throw_time_sec": 6,
+          "max_speed_reverse_kmh": 25
+        },
+        {
+          "id": "P102",
+          "track_id": "TC_P102",
+          "stem_side": "EAST",
+          "stem_track": "TC_APP_E",
+          "normal_track": "TC_M1",
+          "reverse_track": "TC_P103",
+          "trailable": false,
+          "throw_time_sec": 6,
+          "max_speed_reverse_kmh": 40
+        }
+      ],
+      "signals": [
+        { "id": "S_H_W", "type": "HOME", "direction": "EASTBOUND", "approach_track": "TC_APP_W", "protected_track": "TC_P101", "supports_calling_on": true },
+        { "id": "S_E1", "type": "EXIT", "direction": "EASTBOUND", "approach_track": "TC_M1", "protected_track": "TC_P102" },
+        { "id": "S_E2", "type": "EXIT", "direction": "EASTBOUND", "approach_track": "TC_L2", "protected_track": "TC_P103", "supports_shunt": true },
+        { "id": "S_BLK_E_EXIT", "type": "BLOCK_BOUNDARY", "direction": "EASTBOUND", "approach_track": "TC_APP_E", "protected_track": "TC_BLK_E", "block_id": "BLK_E" },
+        { "id": "S_BUF_S3", "type": "BUFFER", "direction": "EASTBOUND", "approach_track": "TC_S3", "protected_track": "" },
+
+        { "id": "S_H_E", "type": "HOME", "direction": "WESTBOUND", "approach_track": "TC_APP_E", "protected_track": "TC_P102", "supports_calling_on": true },
+        { "id": "S_W1", "type": "EXIT", "direction": "WESTBOUND", "approach_track": "TC_M1", "protected_track": "TC_P101" },
+        { "id": "S_W2", "type": "EXIT", "direction": "WESTBOUND", "approach_track": "TC_L2", "protected_track": "TC_P101" },
+        { "id": "S_SH_S3", "type": "SHUNT", "direction": "WESTBOUND", "approach_track": "TC_S3", "protected_track": "TC_P103", "supports_shunt": true },
+        { "id": "S_BLK_W_EXIT", "type": "BLOCK_BOUNDARY", "direction": "WESTBOUND", "approach_track": "TC_APP_W", "protected_track": "TC_BLK_W", "block_id": "BLK_W" }
+      ]
+    }
+  ],
+  "interstation_blocks": [
+    {
+      "id": "BLK_W",
+      "west_station": "ST_A",
+      "east_station": "ST_B",
+      "single_track": true,
+      "track_sections": ["TC_BLK_W"]
+    },
+    {
+      "id": "BLK_E",
+      "west_station": "ST_B",
+      "east_station": "ST_C",
+      "single_track": true,
+      "track_sections": ["TC_BLK_E"]
+    }
+  ]
+}

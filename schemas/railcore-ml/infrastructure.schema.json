@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/raminfathi/railcore/schemas/infrastructure.schema.json",
+  "title": "RailCore Infrastructure Model (railML-inspired)",
+  "type": "object",
+  "required": ["network_id", "signaling_system", "default_overlap_m", "default_approach_timer_sec", "stations", "interstation_blocks"],
+  "properties": {
+    "network_id": { "type": "string" },
+    "signaling_system": { "enum": ["TWO_ASPECT", "THREE_ASPECT", "FOUR_ASPECT"] },
+    "default_overlap_m": { "type": "number", "minimum": 0 },
+    "default_approach_timer_sec": { "type": "number", "minimum": 0 },
+    "stations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "tracks", "points", "signals"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "km_position": { "type": "number" },
+          "tracks": { "type": "array" },
+          "points": { "type": "array" },
+          "signals": { "type": "array" }
+        }
+      }
+    },
+    "interstation_blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "west_station", "east_station", "single_track", "track_sections"]
+      }
+    }
+  }
+}
