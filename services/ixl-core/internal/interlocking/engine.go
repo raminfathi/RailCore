@@ -843,3 +843,191 @@ func isPointInList(list []model.PointReq, pid string) bool {
 	}
 	return false
 }
+
+// --- Phase 3 Extensions: Point Fault Injection & Thread-Safe Telemetry Snapshot ---
+
+type PointSnapshot struct {
+	ID       string              `json:"id"`
+	TrackID  string              `json:"track_id"`
+	Position model.PointPosition `json:"position"`
+	LockedBy []string            `json:"locked_by"`
+	Faulted  bool                `json:"faulted"`
+}
+
+type SignalSnapshot struct {
+	ID          string             `json:"id"`
+	Type        model.SignalType   `json:"type"`
+	Direction   model.Direction    `json:"direction"`
+	Aspect      model.SignalAspect `json:"aspect"`
+	LockedRedBy []string           `json:"locked_red_by"`
+}
+
+type BlockSnapshot struct {
+	ID            string          `json:"id"`
+	SingleTrack   bool            `json:"single_track"`
+	DirectionLock model.Direction `json:"direction_lock"`
+	LockedBy      string          `json:"locked_by"`
+}
+
+type ActiveRouteSnapshot struct {
+	RouteID                string      `json:"route_id"`
+	EntrySignal            string      `json:"entry_signal"`
+	ExitSignal             string      `json:"exit_signal"`
+	MovementClass          string      `json:"movement_class"`
+	Status                 RouteStatus `json:"status"`
+	TrainEntered           bool        `json:"train_entered"`
+	ApproachTimerRemaining float64     `json:"approach_timer_remaining"`
+	OverlapTimerRemaining  float64     `json:"overlap_timer_remaining"`
+	MainTracks             []string    `json:"main_tracks"`
+	OverlapTracks          []string    `json:"overlap_tracks"`
+}
+
+type EngineSnapshot struct {
+	TrackStates  map[string]model.TrackState `json:"tracks"`
+	Points       map[string]PointSnapshot    `json:"points"`
+	Signals      map[string]SignalSnapshot   `json:"signals"`
+	Blocks       map[string]BlockSnapshot    `json:"blocks"`
+	ActiveRoutes []ActiveRouteSnapshot       `json:"active_routes"`
+	AuditLog     []model.AuditEvent          `json:"audit_log"`
+}
+
+// InjectPointFault simulates point machine loss of detection (Out of Correspondence).
+func (e *Engine) InjectPointFault(pointID string, faulted bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	pt, ok := e.Points[pointID]
+	if !ok {
+		return fmt.Errorf("point %s not found", pointID)
+	}
+	pt.Faulted = faulted
+	if faulted {
+		pt.Position = model.PointFault
+		e.logEvent("FAULT", fmt.Sprintf("Point %s FAULT injected (OUT_OF_CORRESPONDENCE)", pointID))
+		// Fail-Safe: drop any signal protecting a route that relies on this point
+		for _, rt := range e.ActiveRoutes {
+			if isPointInList(rt.Route.PointsRequired, pointID) || isPointInList(rt.Route.Overlap.PointsRequired, pointID) {
+				e.Signals[rt.Route.EntrySignal].Aspect = model.AspectRed
+			}
+		}
+	} else {
+		pt.Position = model.PointNormal
+		e.logEvent("FAULT_CLEAR", fmt.Sprintf("Point %s restored to NORMAL", pointID))
+	}
+	e.recomputeSignalAspects()
+	return nil
+}
+
+// GetSignalAspect returns a signal's current aspect safely under read lock.
+func (e *Engine) GetSignalAspect(sigID string) model.SignalAspect {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if s, ok := e.Signals[sigID]; ok {
+		return s.Aspect
+	}
+	return model.AspectRed
+}
+
+// GetPointPosition returns a point's current physical position safely under read lock.
+func (e *Engine) GetPointPosition(pointID string) model.PointPosition {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if p, ok := e.Points[pointID]; ok {
+		return p.Position
+	}
+	return model.PointFault
+}
+
+// IsTrackFree returns true iff track is CLEAR under read lock.
+func (e *Engine) IsTrackFree(trackID string) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return !e.isTrackOccupied(trackID)
+}
+
+// Snapshot returns a deep-copied JSON-ready snapshot of the Vital IXL state.
+func (e *Engine) Snapshot() EngineSnapshot {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	tracks := make(map[string]model.TrackState, len(e.TrackStates))
+	for k, v := range e.TrackStates {
+		tracks[k] = v
+	}
+
+	points := make(map[string]PointSnapshot, len(e.Points))
+	for id, p := range e.Points {
+		locks := make([]string, 0, len(p.LockedBy))
+		for rID := range p.LockedBy {
+			locks = append(locks, rID)
+		}
+		points[id] = PointSnapshot{
+			ID:       id,
+			TrackID:  p.Config.TrackID,
+			Position: p.Position,
+			LockedBy: locks,
+			Faulted:  p.Faulted,
+		}
+	}
+
+	signals := make(map[string]SignalSnapshot, len(e.Signals))
+	for id, s := range e.Signals {
+		locks := make([]string, 0, len(s.LockedRedBy))
+		for rID := range s.LockedRedBy {
+			locks = append(locks, rID)
+		}
+		signals[id] = SignalSnapshot{
+			ID:          id,
+			Type:        s.Config.Type,
+			Direction:   s.Config.Direction,
+			Aspect:      s.Aspect,
+			LockedRedBy: locks,
+		}
+	}
+
+	blocks := make(map[string]BlockSnapshot, len(e.Blocks))
+	for id, b := range e.Blocks {
+		blocks[id] = BlockSnapshot{
+			ID:            id,
+			SingleTrack:   b.Config.SingleTrack,
+			DirectionLock: b.DirectionLock,
+			LockedBy:      b.LockedBy,
+		}
+	}
+
+	routes := make([]ActiveRouteSnapshot, 0, len(e.ActiveRoutes))
+	for _, rt := range e.ActiveRoutes {
+		ovl := rt.Route.Overlap.TracksClear
+		if rt.OverlapReleased {
+			ovl = nil
+		}
+		routes = append(routes, ActiveRouteSnapshot{
+			RouteID:                rt.Route.ID,
+			EntrySignal:            rt.Route.EntrySignal,
+			ExitSignal:             rt.Route.ExitSignal,
+			MovementClass:          string(rt.Route.MovementClass),
+			Status:                 rt.Status,
+			TrainEntered:           rt.TrainEntered,
+			ApproachTimerRemaining: rt.ApproachTimerRemaining,
+			OverlapTimerRemaining:  rt.OverlapTimerRemaining,
+			MainTracks:             rt.Route.MainTracks,
+			OverlapTracks:          ovl,
+		})
+	}
+
+	// Return latest 40 audit events for dashboard terminal
+	start := 0
+	if len(e.AuditLog) > 40 {
+		start = len(e.AuditLog) - 40
+	}
+	audit := append([]model.AuditEvent{}, e.AuditLog[start:]...)
+
+	return EngineSnapshot{
+		TrackStates:  tracks,
+		Points:       points,
+		Signals:      signals,
+		Blocks:       blocks,
+		ActiveRoutes: routes,
+		AuditLog:     audit,
+	}
+}
