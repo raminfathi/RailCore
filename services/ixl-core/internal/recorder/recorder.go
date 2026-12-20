@@ -28,10 +28,13 @@ type RecorderStatus struct {
 	Summaries  []FrameSummary `json:"summaries"`
 }
 
+const defaultMaxBlackBoxFileBytes int64 = 10 * 1024 * 1024 // 10 MiB per segment
+
 // Recorder is an industrial Offline Maintenance Black-Box Event Recorder (NDJSON + Ring Buffer).
 type Recorder struct {
 	mu             sync.RWMutex
 	maxFrames      int
+	maxFileBytes   int64
 	sampleEverySec float64
 	frames         []simulator.SimulatorSnapshot
 	lastRecordedT  float64
@@ -45,6 +48,7 @@ func NewRecorder(dir string, maxFrames int) *Recorder {
 	_ = os.MkdirAll(dir, 0o755)
 	return &Recorder{
 		maxFrames:      maxFrames,
+		maxFileBytes:   defaultMaxBlackBoxFileBytes,
 		sampleEverySec: 5.0,
 		frames:         make([]simulator.SimulatorSnapshot, 0, maxFrames),
 		lastRecordedT:  -999.0,
@@ -78,8 +82,13 @@ func (r *Recorder) RecordIfDue(snap simulator.SimulatorSnapshot, force bool) {
 	}
 	r.lastRecordedT = snap.SimTimeSec
 
-	// Best-effort append to persistent NDJSON black-box file on disk
+	// Best-effort append to persistent NDJSON black-box file on disk (with size-based rotation)
 	if raw, err := json.Marshal(compact); err == nil {
+		if r.maxFileBytes > 0 {
+			if info, err := os.Stat(r.filePath); err == nil && info.Size() >= r.maxFileBytes {
+				_ = os.Rename(r.filePath, r.filePath+".1")
+			}
+		}
 		if f, err := os.OpenFile(r.filePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 			_, _ = f.Write(append(raw, '\n'))
 			_ = f.Close()

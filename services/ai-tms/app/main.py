@@ -8,7 +8,7 @@ from app.integrations.routes import integrations_router
 
 app = FastAPI(
     title="RailCore AI-TMS, Safe-RL Lab & National OCC Service",
-    version="2.0.0",
+    version="2.0.1",
     description="Safe-RL Dispatching, OR-Tools CP-SAT, ATO Eco-Driving, Point Machine AI Diagnostics & National Rail Corridors",
 )
 
@@ -27,4 +27,4 @@ app.include_router(ai_lab_router)
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "railcore-ai-tms", "version": "2.0.0"}
+    return {"status": "ok", "service": "railcore-ai-tms", "version": "2.0.1"}

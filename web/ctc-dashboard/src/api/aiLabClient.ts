@@ -1,4 +1,4 @@
-import { AI_TMS_HTTP_BASE } from './client';
+import { AI_TMS_HTTP_BASE, fetchJSON } from './client';
 
 export interface PolicyMethodSummary {
   method: string;
@@ -62,31 +62,25 @@ export interface PointDiagnosticResponse {
 }
 
 export const aiLabApi = {
-  runRLBenchmark: async (episodes = 120, mcRuns = 15): Promise<ThreeWayBenchmarkResponse> => {
-    const res = await fetch(`${AI_TMS_HTTP_BASE}/ai-lab/rl-benchmark?episodes=${episodes}&mc_runs=${mcRuns}`, {
+  runRLBenchmark: (episodes = 120, mcRuns = 15): Promise<ThreeWayBenchmarkResponse> =>
+    fetchJSON<ThreeWayBenchmarkResponse>(`${AI_TMS_HTTP_BASE}/ai-lab/rl-benchmark?episodes=${episodes}&mc_runs=${mcRuns}`, {
       method: 'POST',
-    });
-    return res.json();
-  },
-  runEcoDriving: async (payload: {
+    }),
+  runEcoDriving: (payload: {
     train_id: string;
     mass_tons: number;
     distance_m: number;
     max_speed_kmh: number;
     gradient_permille: number;
     slack_time_sec: number;
-  }): Promise<EcoDrivingResponse> => {
-    const res = await fetch(`${AI_TMS_HTTP_BASE}/ai-lab/eco-driving`, {
+  }): Promise<EcoDrivingResponse> =>
+    fetchJSON<EcoDrivingResponse>(`${AI_TMS_HTTP_BASE}/ai-lab/eco-driving`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    });
-    return res.json();
-  },
-  getPointDiagnostics: async (pointId: string, condition: PointCondition): Promise<PointDiagnosticResponse> => {
-    const res = await fetch(
+    }),
+  getPointDiagnostics: (pointId: string, condition: PointCondition): Promise<PointDiagnosticResponse> =>
+    fetchJSON<PointDiagnosticResponse>(
       `${AI_TMS_HTTP_BASE}/ai-lab/point-diagnostics?point_id=${encodeURIComponent(pointId)}&condition=${condition}`,
-    );
-    return res.json();
-  },
+    ),
 };

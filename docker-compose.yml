@@ -4,27 +4,49 @@ services:
       context: .
       dockerfile: services/ixl-core/Dockerfile
     container_name: railcore-ixl-core
+    restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
       - PORT=8080
       - RAILCORE_SCENARIO=/app/scenarios/corridor_3stations_ir.json
+    volumes:
+      - railcore-blackbox-data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
   ai-tms:
     build:
       context: .
       dockerfile: services/ai-tms/Dockerfile
     container_name: railcore-ai-tms
+    restart: unless-stopped
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 8s
 
   ctc-dashboard:
     build:
       context: .
       dockerfile: web/ctc-dashboard/Dockerfile
     container_name: railcore-ctc-dashboard
+    restart: unless-stopped
     ports:
       - "5173:80"
     depends_on:
-      - ixl-core
-      - ai-tms
+      ixl-core:
+        condition: service_healthy
+      ai-tms:
+        condition: service_healthy
+
+volumes:
+  railcore-blackbox-data:

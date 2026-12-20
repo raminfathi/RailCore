@@ -11,18 +11,35 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 )
 
-const wsGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+const (
+	wsGUID          = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+	wsWriteTimeout  = 3 * time.Second
+	wsSendQueueSize = 16
+)
 
 type wsClient struct {
-	conn net.Conn
-	mu   sync.Mutex
+	conn      net.Conn
+	mu        sync.Mutex
+	send      chan []byte
+	done      chan struct{}
+	closeOnce sync.Once
+}
+
+func (c *wsClient) close() {
+	c.closeOnce.Do(func() {
+		close(c.done)
+		_ = c.conn.Close()
+	})
 }
 
 func (c *wsClient) writeFrame(opcode byte, payload []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	_ = c.conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 
 	header := []byte{0x80 | opcode}
 	n := len(payload)
@@ -57,6 +74,7 @@ func NewWSHub() *WSHub {
 	return &WSHub{clients: make(map[*wsClient]struct{})}
 }
 
+// Broadcast queues a frame to all connected clients without blocking the simulator loop.
 func (h *WSHub) Broadcast(payload []byte) {
 	h.mu.RLock()
 	targets := make([]*wsClient, 0, len(h.clients))
@@ -66,8 +84,11 @@ func (h *WSHub) Broadcast(payload []byte) {
 	h.mu.RUnlock()
 
 	for _, c := range targets {
-		if err := c.writeFrame(0x1, payload); err != nil {
-			h.remove(c)
+		select {
+		case c.send <- payload:
+		case <-c.done:
+		default:
+			// Drop frame for slow client rather than stalling the Vital 5 Hz loop.
 		}
 	}
 }
@@ -76,7 +97,21 @@ func (h *WSHub) remove(c *wsClient) {
 	h.mu.Lock()
 	delete(h.clients, c)
 	h.mu.Unlock()
-	_ = c.conn.Close()
+	c.close()
+}
+
+func (h *WSHub) writeLoop(c *wsClient) {
+	defer h.remove(c)
+	for {
+		select {
+		case <-c.done:
+			return
+		case payload := <-c.send:
+			if err := c.writeFrame(0x1, payload); err != nil {
+				return
+			}
+		}
+	}
 }
 
 func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request, initialPayload []byte) {
@@ -116,15 +151,23 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request, initialPayload [
 		return
 	}
 
-	client := &wsClient{conn: conn}
+	client := &wsClient{
+		conn: conn,
+		send: make(chan []byte, wsSendQueueSize),
+		done: make(chan struct{}),
+	}
 	h.mu.Lock()
 	h.clients[client] = struct{}{}
 	h.mu.Unlock()
 
 	if len(initialPayload) > 0 {
-		_ = client.writeFrame(0x1, initialPayload)
+		select {
+		case client.send <- initialPayload:
+		default:
+		}
 	}
 
+	go h.writeLoop(client)
 	go h.readLoop(client, rw.Reader)
 }
 

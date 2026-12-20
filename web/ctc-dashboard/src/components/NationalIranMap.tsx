@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Globe, PlayCircle, Gauge, Mountain, Radio } from 'lucide-react';
 import { aiApi, api, NationalCorridor } from '../api/client';
+import { useI18n } from '../i18n/I18nContext';
 
 interface Props {
   activeNetworkId: string;
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLoaded, onNotify }) => {
+  const { t, lang } = useI18n();
   const [corridors, setCorridors] = useState<NationalCorridor[]>([]);
   const [selected, setSelected] = useState<NationalCorridor | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -20,7 +22,7 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
         setCorridors(res.corridors);
         setSelected(res.corridors.find((c) => c.id === activeNetworkId) ?? res.corridors[0] ?? null);
       })
-      .catch(() => onNotify('Start Python AI-TMS (port 8000) to load Iran National Rail Map', false));
+      .catch(() => onNotify(t('natErrLoad'), false));
   }, [activeNetworkId]);
 
   const loadIntoLiveCTC = async (corridor: NationalCorridor) => {
@@ -30,7 +32,7 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
       const reload = await api.reloadNetwork(gen.railcore_network);
       onCorridorLoaded(reload.network_id, reload.routes_compiled);
     } catch {
-      onNotify(`Failed to hot-load ${corridor.name}. Ensure both Go (8080) & Python (8000) are running.`, false);
+      onNotify(t('natErrHotLoad'), false);
     } finally {
       setLoadingId(null);
     }
@@ -43,15 +45,15 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
           <Globe className="h-5 w-5 text-cyan-400" />
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider text-white">
-              National OCC — Islamic Republic of Iran Railway Network
+              {t('natTitle')}
             </h2>
             <p className="text-xs text-slate-400">
-              Click any corridor on the national map to inspect engineering parameters and Hot-Load it into Live Vital CTC
+              {t('natSubtitle')}
             </p>
           </div>
         </div>
         <span className="rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-1 font-mono text-xs text-emerald-300">
-          Active CTC Corridor: {activeNetworkId}
+          {t('natActiveCorridor')}: {activeNetworkId}
         </span>
       </div>
 
@@ -145,25 +147,25 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
                 </span>
                 {activeNetworkId === selected.id && (
                   <span className="flex items-center gap-1 text-[11px] font-mono text-emerald-400">
-                    <Radio className="h-3 w-3 animate-pulse" /> LIVE IN CTC
+                    <Radio className="h-3 w-3 animate-pulse" /> {t('natLiveInCtc')}
                   </span>
                 )}
               </div>
-              <h3 className="mt-2 text-sm font-bold text-white">{selected.name}</h3>
-              <p className="text-xs text-cyan-300" dir="rtl">{selected.name_fa}</p>
+              <h3 className="mt-2 text-sm font-bold text-white">{lang === 'fa' ? selected.name_fa : selected.name}</h3>
+              <p className="text-xs text-cyan-300">{lang === 'fa' ? selected.name : selected.name_fa}</p>
               <p className="mt-2 text-xs text-slate-400">{selected.description}</p>
 
               <div className="mt-3 grid grid-cols-2 gap-2 font-mono text-xs">
                 <div className="rounded border border-slate-800 bg-slate-900 p-2">
-                  <div className="text-[10px] text-slate-400 flex items-center gap-1"><Gauge className="h-3 w-3" /> Max Speed</div>
+                  <div className="text-[10px] text-slate-400 flex items-center gap-1"><Gauge className="h-3 w-3" /> {t('natMaxSpeed')}</div>
                   <div className="font-bold text-white">{selected.max_speed_kmh} km/h</div>
                 </div>
                 <div className="rounded border border-slate-800 bg-slate-900 p-2">
-                  <div className="text-[10px] text-slate-400 flex items-center gap-1"><Mountain className="h-3 w-3" /> Max Grade</div>
+                  <div className="text-[10px] text-slate-400 flex items-center gap-1"><Mountain className="h-3 w-3" /> {t('natMaxGrade')}</div>
                   <div className="font-bold text-amber-300">{selected.gradient_max_permille}‰</div>
                 </div>
                 <div className="col-span-2 rounded border border-slate-800 bg-slate-900 p-2">
-                  <div className="text-[10px] text-slate-400">Signaling & Interlocking</div>
+                  <div className="text-[10px] text-slate-400">{t('natSignalingTech')}</div>
                   <div className="font-bold text-emerald-300">{selected.signaling_tech}</div>
                 </div>
               </div>
@@ -174,25 +176,25 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-600 py-2.5 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-50"
               >
                 <PlayCircle className="h-4 w-4" />
-                {loadingId === selected.id ? 'Compiling & Hot-Loading...' : 'Hot-Load Corridor into Live CTC'}
+                {loadingId === selected.id ? t('natCompiling') : t('natHotLoadBtn')}
               </button>
             </div>
           )}
 
           {/* Quick Corridor Directory */}
           <div className="flex-1 space-y-1.5 overflow-auto rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
-            <div className="text-[11px] font-bold uppercase text-slate-400">All National Corridors ({corridors.length})</div>
+            <div className="text-[11px] font-bold uppercase text-slate-400">{t('natAllCorridors')} ({corridors.length})</div>
             {corridors.map((c) => (
               <button
                 key={c.id}
                 onClick={() => setSelected(c)}
-                className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-2 text-start text-xs transition ${
                   selected?.id === c.id ? 'border-cyan-500 bg-slate-800/80 text-white' : 'border-slate-800 bg-slate-900/50 text-slate-300 hover:bg-slate-800/40'
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
-                  <span className="font-medium">{c.name}</span>
+                  <span className="font-medium">{lang === 'fa' ? c.name_fa : c.name}</span>
                 </span>
                 <span className="font-mono text-[10px] text-slate-400">{c.max_speed_kmh} km/h</span>
               </button>

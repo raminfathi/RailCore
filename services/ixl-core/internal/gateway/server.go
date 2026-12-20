@@ -81,7 +81,7 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) registerRoutes() {
 	s.Mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "service": "railcore-ixl-core", "version": "2.0-phase10"})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "service": "railcore-ixl-core", "version": "2.0.1"})
 	})
 	s.Mux.HandleFunc("GET /api/v1/network", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Sim.Net)
