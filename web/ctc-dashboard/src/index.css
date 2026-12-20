@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+[dir="rtl"] body {
+  font-family: 'Vazirmatn', Tahoma, system-ui, sans-serif;
+}
+
+/* Always preserve engineering LTR direction for schematics, mimic panels, maps & oscilloscopes */
+svg {
+  direction: ltr;
+}
+
 @keyframes pulse-fault {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }

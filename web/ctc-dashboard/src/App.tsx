@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutDashboard, Globe, TrainFront, Maximize2, Activity, Table2, Brain, History } from 'lucide-react';
 import { AIOptimizeResponse, api, IXL_WS_URL } from './api/client';
 import { CommandResult, ControlTable, Network, SimulatorSnapshot } from './types/railcore';
+import { useI18n } from './i18n/I18nContext';
 import { TopControlBar } from './components/TopControlBar';
 import { MimicPanel } from './components/MimicPanel';
 import { MareyGraph } from './components/MareyGraph';
@@ -17,6 +18,7 @@ import { ReplayBar } from './components/ReplayBar';
 type WorkspaceTab = 'OVERVIEW' | 'NATIONAL_MAP' | 'AI_LAB' | 'MANAGER' | 'MIMIC_FULL' | 'MAREY_FULL' | 'TABLE_FULL';
 
 export default function App() {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('OVERVIEW');
   const [network, setNetwork] = useState<Network | null>(null);
   const [controlTable, setControlTable] = useState<ControlTable | null>(null);
@@ -103,13 +105,13 @@ export default function App() {
   };
 
   const tabs: { id: WorkspaceTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'OVERVIEW', label: 'OCC Overview', icon: <LayoutDashboard className="h-3.5 w-3.5" /> },
-    { id: 'NATIONAL_MAP', label: 'Iran National Map', icon: <Globe className="h-3.5 w-3.5" /> },
-    { id: 'AI_LAB', label: 'AI & Safe-RL Lab', icon: <Brain className="h-3.5 w-3.5" /> },
-    { id: 'MANAGER', label: 'Stations & Fleet', icon: <TrainFront className="h-3.5 w-3.5" /> },
-    { id: 'MIMIC_FULL', label: 'Mimic Fullscreen', icon: <Maximize2 className="h-3.5 w-3.5" /> },
-    { id: 'MAREY_FULL', label: 'Marey & Timetable', icon: <Activity className="h-3.5 w-3.5" /> },
-    { id: 'TABLE_FULL', label: 'Control Table', icon: <Table2 className="h-3.5 w-3.5" /> },
+    { id: 'OVERVIEW', label: t('tabOverview'), icon: <LayoutDashboard className="h-3.5 w-3.5" /> },
+    { id: 'NATIONAL_MAP', label: t('tabNational'), icon: <Globe className="h-3.5 w-3.5" /> },
+    { id: 'AI_LAB', label: t('tabAiLab'), icon: <Brain className="h-3.5 w-3.5" /> },
+    { id: 'MANAGER', label: t('tabManager'), icon: <TrainFront className="h-3.5 w-3.5" /> },
+    { id: 'MIMIC_FULL', label: t('tabMimicFull'), icon: <Maximize2 className="h-3.5 w-3.5" /> },
+    { id: 'MAREY_FULL', label: t('tabMareyFull'), icon: <Activity className="h-3.5 w-3.5" /> },
+    { id: 'TABLE_FULL', label: t('tabTableFull'), icon: <Table2 className="h-3.5 w-3.5" /> },
   ];
 
   return (
@@ -117,33 +119,33 @@ export default function App() {
       <TopControlBar state={displayedState} wsConnected={wsConnected} networkId={network?.network_id ?? ''} />
 
       <nav className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-slate-900/70 px-4 py-1.5">
-        {tabs.map((t) => (
+        {tabs.map((tab) => (
           <button
-            key={t.id}
-            onClick={() => setActiveTab(t.id)}
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-              activeTab === t.id
-                ? t.id === 'AI_LAB'
+              activeTab === tab.id
+                ? tab.id === 'AI_LAB'
                   ? 'bg-indigo-600 text-white shadow'
                   : 'bg-cyan-600 text-white shadow'
                 : 'text-slate-400 hover:bg-slate-800 hover:text-white'
             }`}
           >
-            {t.icon}
-            {t.label}
+            {tab.icon}
+            {tab.label}
           </button>
         ))}
 
         <button
           onClick={() => setReplayMode((v) => !v)}
-          className={`ml-auto flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold transition ${
+          className={`ms-auto flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold transition ${
             replayMode
               ? 'border-amber-400 bg-amber-600 text-white'
               : 'border-amber-500/40 bg-amber-950/40 text-amber-300 hover:bg-amber-900/50'
           }`}
         >
           <History className="h-3.5 w-3.5" />
-          {replayMode ? 'Exit Replay' : 'Black-Box Replay'}
+          {replayMode ? t('exitReplay') : t('blackBoxReplay')}
         </button>
       </nav>
 
@@ -158,6 +160,7 @@ export default function App() {
 
       {toast && (
         <div
+          dir="ltr"
           className={`fixed bottom-4 right-4 z-50 max-w-md rounded-lg border px-4 py-2.5 font-mono text-xs shadow-2xl ${
             toast.ok ? 'border-emerald-500/60 bg-emerald-950/95 text-emerald-200' : 'border-red-500/60 bg-red-950/95 text-red-200'
           }`}
@@ -169,38 +172,32 @@ export default function App() {
       {!network || !controlTable || !displayedState ? (
         <div className="flex h-[70vh] flex-col items-center justify-center gap-3 text-slate-400">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />
-          <p className="font-mono text-sm">Connecting to RailCore Vital IXL Server (port 8080)...</p>
+          <p className="text-sm">{t('connecting')}</p>
         </div>
       ) : (
         <main className="mx-auto flex max-w-[1720px] flex-col gap-3 p-3">
           {activeTab === 'NATIONAL_MAP' && (
             <NationalIranMap activeNetworkId={network.network_id} onCorridorLoaded={handleCorridorLoaded} onNotify={showToast} />
           )}
-
           {activeTab === 'AI_LAB' && <AILabWorkspace network={network} onNotify={showToast} />}
-
           {activeTab === 'MANAGER' && (
             <StationTrainManager network={network} state={displayedState} onCorridorLoaded={handleCorridorLoaded} onNotify={showToast} />
           )}
-
           {activeTab === 'MIMIC_FULL' && (
             <div className="flex flex-col gap-3">
               <MimicPanel network={network} state={displayedState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
               <CabDMIPanel state={displayedState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} />
             </div>
           )}
-
           {activeTab === 'MAREY_FULL' && (
             <div className="flex flex-col gap-3">
               <MareyGraph network={network} state={displayedState} aiResult={aiResult} />
               <AIAdvisorPanel network={network} state={displayedState} aiResult={aiResult} onResult={setAiResult} onNotify={showToast} />
             </div>
           )}
-
           {activeTab === 'TABLE_FULL' && (
             <ControlTableViewer controlTable={controlTable} state={displayedState} onCommandFeedback={handleCommandFeedback} />
           )}
-
           {activeTab === 'OVERVIEW' && (
             <>
               <MimicPanel network={network} state={displayedState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
