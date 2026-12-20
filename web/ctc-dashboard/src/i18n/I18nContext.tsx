@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 
 export type Lang = 'en' | 'fa';
 
-const dict = {
+export const dict = {
   en: {
     brandTitle: 'RAILCORE CTC / VITAL IXL',
     wsLive: 'WS Live (5 Hz)',
@@ -176,6 +176,32 @@ const dict = {
     labRulThrows: 'Est. RUL (Throws)',
     labDiagnosis: 'Diagnosis',
     labErrAiTms: 'Cannot reach Python AI-TMS (port 8000)',
+
+    // v2.1 RBAC, Audit & Saved Scenarios
+    tabAuditLog: 'Audit & Security',
+    roleLabel: 'Role',
+    roleObserver: 'Observer (Read-Only)',
+    roleDispatcher: 'Dispatcher (CTC)',
+    roleTechnician: 'Technician (Full)',
+    auditTitle: 'Immutable Operator Audit Log (SHA-256 Hash Chain)',
+    auditSubtitle: 'Every CTC route command, fault injection, and RBAC decision is cryptographically chained',
+    auditChainValid: 'HASH CHAIN VERIFIED',
+    auditChainBroken: 'CHAIN INTEGRITY ALERT',
+    auditRefresh: 'Refresh',
+    auditEmpty: 'No operator commands recorded yet.',
+    auditColSeq: '#',
+    auditColTime: 'Sim Time',
+    auditColActor: 'Actor',
+    auditColRole: 'Role',
+    auditColAction: 'Action',
+    auditColTarget: 'Target',
+    auditColResult: 'Result',
+    auditColHash: 'SHA-256',
+    savedScenariosTitle: 'Saved Corridor Scenarios (Persistent Storage)',
+    savedScenariosHint: 'Persist the current corridor & fleet to disk (survives container restarts)',
+    saveScenarioBtn: 'Save Current',
+    loadScenarioBtn: 'Load',
+    noSavedScenarios: 'No saved scenarios yet. Save the active corridor above.',
   },
   fa: {
     brandTitle: 'مرکز کنترل ترافیک ریلی (CTC) و اینترلاکینگ حیاتی',
@@ -350,6 +376,32 @@ const dict = {
     labRulThrows: 'عمر مفید باقی‌مانده (تعداد کلید)',
     labDiagnosis: 'تشخیص',
     labErrAiTms: 'امکان اتصال به سرویس Python AI-TMS (پورت 8000) وجود ندارد',
+
+    // v2.1 RBAC, Audit & Saved Scenarios
+    tabAuditLog: 'ممیزی و امنیت',
+    roleLabel: 'نقش',
+    roleObserver: 'ناظر (فقط خواندنی)',
+    roleDispatcher: 'دیسپاچر (CTC)',
+    roleTechnician: 'تکنسین (دسترسی کامل)',
+    auditTitle: 'لاگ ممیزی غیرقابل تغییر اپراتورها (زنجیره هش SHA-256)',
+    auditSubtitle: 'تمامی فرمان‌های مسیرسازی، تزریق خرابی و تصمیم‌های کنترل دسترسی (RBAC) با زنجیره هش ثبت می‌شوند',
+    auditChainValid: 'اصالت زنجیره هش تأیید شد',
+    auditChainBroken: 'هشدار دستکاری در زنجیره!',
+    auditRefresh: 'بروزرسانی',
+    auditEmpty: 'هنوز هیچ فرمانی ثبت نشده است.',
+    auditColSeq: 'ردیف',
+    auditColTime: 'زمان شبیه‌ساز',
+    auditColActor: 'کاربر',
+    auditColRole: 'نقش',
+    auditColAction: 'عملیات',
+    auditColTarget: 'هدف',
+    auditColResult: 'نتیجه',
+    auditColHash: 'هش SHA-256',
+    savedScenariosTitle: 'سناریوهای ذخیره‌شده (ذخیره‌سازی پایدار)',
+    savedScenariosHint: 'ذخیره کریدور و ناوگان فعلی روی دیسک (با ری‌استارت کانتینر حفظ می‌شود)',
+    saveScenarioBtn: 'ذخیره سناریوی فعلی',
+    loadScenarioBtn: 'بارگذاری',
+    noSavedScenarios: 'هنوز سناریویی ذخیره نشده است. از بخش بالا سناریوی فعلی را ذخیره کنید.',
   },
 } as const;
 

@@ -1,8 +1,10 @@
 import { CommandResult, ControlTable, Direction, MovementClass, Network, PointPosition, SimulatorSnapshot } from '../types/railcore';
 
-const HOST = window.location.hostname || '127.0.0.1';
-const HTTP_PROTO = window.location.protocol === 'https:' ? 'https:' : 'http:';
-const WS_PROTO = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const hasWindow = typeof window !== 'undefined';
+const HOST = (hasWindow && window.location.hostname) || '127.0.0.1';
+const HTTP_PROTO = hasWindow && window.location.protocol === 'https:' ? 'https:' : 'http:';
+const WS_PROTO = hasWindow && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const WINDOW_HOST = (hasWindow && window.location.host) || `${HOST}:5173`;
 const USE_RELATIVE_API = import.meta.env.VITE_USE_RELATIVE_API === 'true';
 
 export const IXL_HTTP_BASE =
@@ -11,14 +13,89 @@ export const IXL_HTTP_BASE =
 
 export const IXL_WS_URL =
   import.meta.env.VITE_IXL_WS_URL ||
-  (USE_RELATIVE_API ? `${WS_PROTO}//${window.location.host}/ws` : `${WS_PROTO}//${HOST}:8080/ws`);
+  (USE_RELATIVE_API ? `${WS_PROTO}//${WINDOW_HOST}/ws` : `${WS_PROTO}//${HOST}:8080/ws`);
 
 export const AI_TMS_HTTP_BASE =
   import.meta.env.VITE_AI_TMS_HTTP_BASE ||
   (USE_RELATIVE_API ? '/api/v1' : `${HTTP_PROTO}//${HOST}:8000/api/v1`);
 
+export type AuthRole = 'OBSERVER' | 'DISPATCHER' | 'TECHNICIAN';
+
+export interface AuthPrincipal {
+  username: string;
+  role: AuthRole;
+  authenticated: boolean;
+}
+
+export interface AuditEntry {
+  seq: number;
+  timestamp: string;
+  sim_time_sec: number;
+  actor: string;
+  role: string;
+  action: string;
+  target: string;
+  accepted: boolean;
+  code: string;
+  message: string;
+  prev_hash: string;
+  hash: string;
+}
+
+export interface AuditLogsResponse {
+  entries: AuditEntry[];
+  chain_valid: boolean;
+  total_retained: number;
+  broken_seq: number;
+}
+
+export interface SavedScenarioMeta {
+  id: string;
+  name: string;
+  description: string;
+  network_id: string;
+  stations_count: number;
+  trains_count: number;
+  saved_by: string;
+  saved_at: string;
+}
+
+const AUTH_TOKEN_KEY = 'railcore_auth_token';
+const AUTH_ROLE_KEY = 'railcore_auth_role';
+
+export function getStoredRole(): AuthRole {
+  if (typeof localStorage === 'undefined') return 'TECHNICIAN';
+  const raw = localStorage.getItem(AUTH_ROLE_KEY);
+  if (raw === 'OBSERVER' || raw === 'DISPATCHER' || raw === 'TECHNICIAN') return raw;
+  return 'TECHNICIAN';
+}
+
+export function getAuthToken(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  return localStorage.getItem(AUTH_TOKEN_KEY);
+}
+
+export function setAuthSession(role: AuthRole, token?: string | null): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(AUTH_ROLE_KEY, role);
+  if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+  else if (token === null) localStorage.removeItem(AUTH_TOKEN_KEY);
+}
+
+export function buildAuthHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  if (token) {
+    return { Authorization: `Bearer ${token}` };
+  }
+  return { 'X-RailCore-Role': getStoredRole() };
+}
+
 export async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const headers: Record<string, string> = {
+    ...buildAuthHeaders(),
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+  const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -40,6 +117,19 @@ async function postJSON<T>(base: string, path: string, body: unknown): Promise<T
   });
 }
 
+// CommandResult endpoints intentionally return structured rejections on 401/403/409
+async function postCommand(path: string, body: unknown): Promise<CommandResult> {
+  const res = await fetch(`${IXL_HTTP_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...buildAuthHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (res.ok || res.status === 401 || res.status === 403 || res.status === 409) {
+    return (await res.json()) as CommandResult;
+  }
+  throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+}
+
 export const api = {
   getNetwork: (): Promise<Network> => fetchJSON<Network>(`${IXL_HTTP_BASE}/network`),
   getControlTable: (): Promise<ControlTable> => fetchJSON<ControlTable>(`${IXL_HTTP_BASE}/control-table`),
@@ -47,16 +137,52 @@ export const api = {
   controlTableCsvUrl: `${IXL_HTTP_BASE}/control-table/export.csv`,
   railmlXmlUrl: `${AI_TMS_HTTP_BASE}/export/railml`,
 
+  // v2.1 RBAC & Audit & Scenarios
+  login: async (username: string, password: string) => {
+    const res = await postJSON<{ token: string; principal: AuthPrincipal; enforce: boolean }>(IXL_HTTP_BASE, '/auth/login', {
+      username,
+      password,
+    });
+    setAuthSession(res.principal.role, res.token);
+    return res;
+  },
+  switchRoleSession: async (role: AuthRole, username?: string) => {
+    try {
+      const res = await postJSON<{ token: string; principal: AuthPrincipal; enforce: boolean }>(IXL_HTTP_BASE, '/auth/session', {
+        role,
+        username,
+      });
+      setAuthSession(res.principal.role, res.token);
+      return res;
+    } catch {
+      setAuthSession(role, null);
+      return { token: '', principal: { username: role.toLowerCase(), role, authenticated: false }, enforce: false };
+    }
+  },
+  getMe: () => fetchJSON<{ principal: AuthPrincipal; enforce: boolean }>(`${IXL_HTTP_BASE}/auth/me`),
+  getAuditLogs: (limit = 100) => fetchJSON<AuditLogsResponse>(`${IXL_HTTP_BASE}/audit/logs?limit=${limit}`),
+  listScenarios: () => fetchJSON<{ scenarios: SavedScenarioMeta[] }>(`${IXL_HTTP_BASE}/scenarios`),
+  saveScenario: (id: string, name: string, description = '') =>
+    postJSON<SavedScenarioMeta>(IXL_HTTP_BASE, '/scenarios', { id, name, description }),
+  loadScenario: (id: string) =>
+    postJSON<{ id: string; network_id: string; routes_compiled: number; network_version: number }>(
+      IXL_HTTP_BASE,
+      `/scenarios/${encodeURIComponent(id)}/load`,
+      {},
+    ),
+  deleteScenario: (id: string) =>
+    fetchJSON<{ deleted: string }>(`${IXL_HTTP_BASE}/scenarios/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
   callRoute: (entry_signal: string, exit_signal: string, movement_class: MovementClass = 'MAIN') =>
-    postJSON<CommandResult>(IXL_HTTP_BASE, '/routes/call', { entry_signal, exit_signal, movement_class }),
+    postCommand('/routes/call', { entry_signal, exit_signal, movement_class }),
   queueRoute: (entry_signal: string, exit_signal: string, movement_class: MovementClass = 'MAIN') =>
-    postJSON<CommandResult>(IXL_HTTP_BASE, '/routes/queue', { entry_signal, exit_signal, movement_class }),
+    postCommand('/routes/queue', { entry_signal, exit_signal, movement_class }),
   cancelQueuedRoute: (queueId: string) =>
     fetchJSON(`${IXL_HTTP_BASE}/routes/queue/${encodeURIComponent(queueId)}`, { method: 'DELETE' }),
   cancelRoute: (routeId: string) =>
-    postJSON<CommandResult>(IXL_HTTP_BASE, `/routes/${encodeURIComponent(routeId)}/cancel`, {}),
+    postCommand(`/routes/${encodeURIComponent(routeId)}/cancel`, {}),
   throwPoint: (pointId: string, position: PointPosition) =>
-    postJSON<CommandResult>(IXL_HTTP_BASE, `/points/${encodeURIComponent(pointId)}/throw`, { position }),
+    postCommand(`/points/${encodeURIComponent(pointId)}/throw`, { position }),
   simControl: (payload: { action?: 'play' | 'pause' | 'reset' | 'step'; speed_multiplier?: number; ars_enabled?: boolean; step_sec?: number }) =>
     postJSON<SimulatorSnapshot>(IXL_HTTP_BASE, '/sim/control', payload),
   setSignalingMode: (signaling_system: 'THREE_ASPECT' | 'FOUR_ASPECT') =>

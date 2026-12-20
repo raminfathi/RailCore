@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -8,13 +10,15 @@ from app.integrations.routes import integrations_router
 
 app = FastAPI(
     title="RailCore AI-TMS, Safe-RL Lab & National OCC Service",
-    version="2.0.1",
+    version="2.1.0",
     description="Safe-RL Dispatching, OR-Tools CP-SAT, ATO Eco-Driving, Point Machine AI Diagnostics & National Rail Corridors",
 )
 
+cors_origins = [o.strip() for o in os.getenv("RAILCORE_CORS_ORIGIN", "*").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -27,4 +31,4 @@ app.include_router(ai_lab_router)
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "railcore-ai-tms", "version": "2.0.1"}
+    return {"status": "ok", "service": "railcore-ai-tms", "version": "2.1.0"}

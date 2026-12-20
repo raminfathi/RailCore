@@ -25,6 +25,15 @@ export const TechnicianTerminal: React.FC<Props> = ({ network, state, onNotify }
   const isPointFaulted = state.interlocking.points[selPoint]?.faulted ?? false;
   const isLXFaulted = state.interlocking.level_crossings?.[selLX]?.faulted ?? false;
 
+  const execFault = async (fn: () => Promise<unknown>, okMsg: string, okFlag: boolean) => {
+    try {
+      await fn();
+      onNotify(okMsg, okFlag);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Maintenance action denied', false);
+    }
+  };
+
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3 shadow-xl">
       <div className="flex items-center gap-2">
@@ -41,10 +50,13 @@ export const TechnicianTerminal: React.FC<Props> = ({ network, state, onNotify }
             {allTracks.map((tid) => <option key={tid} value={tid}>{tid}</option>)}
           </select>
           <button
-            onClick={async () => {
-              await api.injectTrackFault(selTrack, !isTrackFaulted);
-              onNotify(`Track ${selTrack} fault ${!isTrackFaulted ? 'INJECTED' : 'CLEARED'}`, isTrackFaulted);
-            }}
+            onClick={() =>
+              execFault(
+                () => api.injectTrackFault(selTrack, !isTrackFaulted),
+                `Track ${selTrack} fault ${!isTrackFaulted ? 'INJECTED' : 'CLEARED'}`,
+                isTrackFaulted,
+              )
+            }
             className={`w-full rounded py-1 text-[11px] font-semibold ${isTrackFaulted ? 'bg-emerald-600 text-white' : 'bg-orange-600 text-white hover:bg-orange-500'}`}
           >
             {isTrackFaulted ? t('btnClearTC') : t('btnFaultTC')}
@@ -59,10 +71,13 @@ export const TechnicianTerminal: React.FC<Props> = ({ network, state, onNotify }
             {allPoints.map((pid) => <option key={pid} value={pid}>{pid}</option>)}
           </select>
           <button
-            onClick={async () => {
-              await api.injectPointFault(selPoint, !isPointFaulted);
-              onNotify(`Point ${selPoint} ${!isPointFaulted ? 'JAMMED' : 'RESTORED'}`, isPointFaulted);
-            }}
+            onClick={() =>
+              execFault(
+                () => api.injectPointFault(selPoint, !isPointFaulted),
+                `Point ${selPoint} ${!isPointFaulted ? 'JAMMED' : 'RESTORED'}`,
+                isPointFaulted,
+              )
+            }
             className={`w-full rounded py-1 text-[11px] font-semibold ${isPointFaulted ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white hover:bg-amber-500'}`}
           >
             {isPointFaulted ? t('btnRestorePoint') : t('btnJamPoint')}
@@ -78,10 +93,13 @@ export const TechnicianTerminal: React.FC<Props> = ({ network, state, onNotify }
           </select>
           <button
             disabled={!selLX}
-            onClick={async () => {
-              await api.injectLevelCrossingFault(selLX, !isLXFaulted);
-              onNotify(`Level Crossing ${selLX} ${!isLXFaulted ? 'FAULT_OPEN (Signal RED!)' : 'RESTORED'}`, isLXFaulted);
-            }}
+            onClick={() =>
+              execFault(
+                () => api.injectLevelCrossingFault(selLX, !isLXFaulted),
+                `Level Crossing ${selLX} ${!isLXFaulted ? 'FAULT_OPEN (Signal RED!)' : 'RESTORED'}`,
+                isLXFaulted,
+              )
+            }
             className={`w-full rounded py-1 text-[11px] font-semibold disabled:opacity-40 ${isLXFaulted ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white hover:bg-rose-500'}`}
           >
             {isLXFaulted ? t('btnRestoreLX') : t('btnFaultLX')}
@@ -96,10 +114,10 @@ export const TechnicianTerminal: React.FC<Props> = ({ network, state, onNotify }
             {state.trains.map((tr) => <option key={tr.config.id} value={tr.config.id}>{tr.config.id}</option>)}
           </select>
           <div className="flex gap-1">
-            <button onClick={async () => { await api.injectDelay(selTrain, 120); onNotify(`+120s delay -> ${selTrain}`, false); }} className="flex flex-1 items-center justify-center gap-0.5 rounded bg-slate-700 py-1 text-[10px] text-white hover:bg-slate-600">
+            <button onClick={() => execFault(() => api.injectDelay(selTrain, 120), `+120s delay -> ${selTrain}`, false)} className="flex flex-1 items-center justify-center gap-0.5 rounded bg-slate-700 py-1 text-[10px] text-white hover:bg-slate-600">
               <Clock className="h-3 w-3" /> {t('btnDelay2m')}
             </button>
-            <button onClick={async () => { await api.injectSPAD(selTrain); onNotify(`SPAD armed on ${selTrain}!`, false); }} className="flex-1 rounded bg-red-600 py-1 text-[10px] font-semibold text-white hover:bg-red-500">
+            <button onClick={() => execFault(() => api.injectSPAD(selTrain), `SPAD armed on ${selTrain}!`, false)} className="flex-1 rounded bg-red-600 py-1 text-[10px] font-semibold text-white hover:bg-red-500">
               {t('btnSPAD')}
             </button>
           </div>

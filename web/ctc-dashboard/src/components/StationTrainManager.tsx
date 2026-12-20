@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { PlusCircle, Trash2, Download, TrainFront, Building2, Rocket, Eye, CheckCircle2 } from 'lucide-react';
-import { aiApi, api } from '../api/client';
+import React, { useEffect, useState } from 'react';
+import { PlusCircle, Trash2, Download, TrainFront, Building2, Rocket, Eye, CheckCircle2, Save, FolderOpen } from 'lucide-react';
+import { aiApi, api, SavedScenarioMeta } from '../api/client';
 import { useI18n } from '../i18n/I18nContext';
 import { Direction, Network, SimulatorSnapshot } from '../types/railcore';
 
@@ -41,8 +41,61 @@ interface AutoSignalingPreview {
 }
 
 export const StationTrainManager: React.FC<Props> = ({ network, state, onCorridorLoaded, onNotify }) => {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   const fa = lang === 'fa';
+
+  const [savedScenarios, setSavedScenarios] = useState<SavedScenarioMeta[]>([]);
+  const [saveName, setSaveName] = useState('');
+  const [savingScenario, setSavingScenario] = useState(false);
+
+  const refreshScenarios = async () => {
+    try {
+      const res = await api.listScenarios();
+      setSavedScenarios(res.scenarios ?? []);
+    } catch {
+      // ignore if offline
+    }
+  };
+
+  useEffect(() => {
+    refreshScenarios();
+  }, []);
+
+  const handleSaveCurrentScenario = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rawName = saveName.trim() || network.network_id;
+    const safeId = rawName.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || `scenario-${Date.now()}`;
+    setSavingScenario(true);
+    try {
+      const meta = await api.saveScenario(safeId, rawName, `${network.stations.length} stations, ${state.trains.length} trains`);
+      onNotify(`${t('saveScenarioBtn')}: ${meta.name} (${meta.id})`, true);
+      setSaveName('');
+      await refreshScenarios();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Save scenario failed', false);
+    } finally {
+      setSavingScenario(false);
+    }
+  };
+
+  const handleLoadSaved = async (id: string) => {
+    try {
+      const res = await api.loadScenario(id);
+      onCorridorLoaded(res.network_id, res.routes_compiled);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Load scenario failed', false);
+    }
+  };
+
+  const handleDeleteSaved = async (id: string) => {
+    try {
+      await api.deleteScenario(id);
+      await refreshScenarios();
+      onNotify(`Deleted scenario '${id}'`, true);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Delete scenario failed', false);
+    }
+  };
 
   const [trId, setTrId] = useState('EXP-305');
   const [trName, setTrName] = useState('Express 305');
@@ -64,20 +117,20 @@ export const StationTrainManager: React.FC<Props> = ({ network, state, onCorrido
 
   const handleAddTrain = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = (await api.addTrain({
-      id: trId.trim(),
-      name: trName.trim() || trId.trim(),
-      train_type: trType,
-      direction: trDir,
-      max_speed_kmh: Number(trSpeed),
-      length_m: Number(trLen),
-      spawn_time_sec: Math.round(state.sim_time_sec + 5),
-    })) as { error?: string };
-
-    if (res.error) onNotify(`Add Train failed: ${res.error}`, false);
-    else {
+    try {
+      await api.addTrain({
+        id: trId.trim(),
+        name: trName.trim() || trId.trim(),
+        train_type: trType,
+        direction: trDir,
+        max_speed_kmh: Number(trSpeed),
+        length_m: Number(trLen),
+        spawn_time_sec: Math.round(state.sim_time_sec + 5),
+      });
       onNotify(`Spawned train ${trId} into live corridor!`, true);
       setTrId(`EXP-${Math.floor(400 + Math.random() * 500)}`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Add Train failed', false);
     }
   };
 
@@ -315,6 +368,69 @@ export const StationTrainManager: React.FC<Props> = ({ network, state, onCorrido
               <div className="rounded bg-slate-950 p-1.5">{fa ? 'سیگنال‌ها (شامل ABS):' : 'Signals (+ABS):'} <strong className="text-emerald-400">{preview.audit.total_signals}</strong></div>
               <div className="rounded bg-slate-950 p-1.5">{fa ? 'ارتقا به محورشمار:' : 'Axle Counters:'} <strong className="text-amber-300">{preview.audit.dc_tc_limit_warnings.length}</strong></div>
             </div>
+          </div>
+        )}
+      </section>
+
+      {/* Bottom (12 cols): Persistent Saved Scenarios Store */}
+      <section className="xl:col-span-12 rounded-xl border border-slate-800 bg-slate-900/80 p-4 shadow-xl">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FolderOpen className="h-4 w-4 text-emerald-400" />
+            <div>
+              <h2 className="text-xs font-bold tracking-wider text-white">{t('savedScenariosTitle')}</h2>
+              <p className="text-[11px] text-slate-400">{t('savedScenariosHint')}</p>
+            </div>
+          </div>
+          <form onSubmit={handleSaveCurrentScenario} className="flex items-center gap-2">
+            <input
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder={network.network_id}
+              className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white focus:border-emerald-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={savingScenario}
+              className="flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {t('saveScenarioBtn')}
+            </button>
+          </form>
+        </div>
+
+        {savedScenarios.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-slate-700 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+            {t('noSavedScenarios')}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {savedScenarios.map((sc) => (
+              <div key={sc.id} className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950 p-2.5 text-xs">
+                <div className="min-w-0">
+                  <div className="truncate font-bold text-white">{sc.name}</div>
+                  <div dir="ltr" className="truncate font-mono text-[10px] text-slate-400">
+                    {sc.id} • {sc.stations_count} st • {sc.trains_count} tr • {sc.saved_by}
+                  </div>
+                </div>
+                <div className="ms-2 flex shrink-0 items-center gap-1.5">
+                  <button
+                    onClick={() => handleLoadSaved(sc.id)}
+                    className="rounded bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-cyan-500"
+                  >
+                    {t('loadScenarioBtn')}
+                  </button>
+                  <button
+                    onClick={() => handleDeleteSaved(sc.id)}
+                    className="rounded bg-slate-800 p-1 text-red-400 hover:bg-red-950 hover:text-red-300"
+                    title="Delete"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>

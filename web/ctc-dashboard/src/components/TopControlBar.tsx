@@ -1,13 +1,16 @@
 import React from 'react';
-import { Play, Pause, RotateCcw, ShieldCheck, AlertTriangle, Cpu, Radio, Languages } from 'lucide-react';
+import { Play, Pause, RotateCcw, ShieldCheck, AlertTriangle, Cpu, Radio, Languages, UserCheck } from 'lucide-react';
 import { SimulatorSnapshot } from '../types/railcore';
-import { api } from '../api/client';
+import { api, AuthRole } from '../api/client';
 import { useI18n } from '../i18n/I18nContext';
 
 interface Props {
   state: SimulatorSnapshot | null;
   wsConnected: boolean;
   networkId: string;
+  role: AuthRole;
+  onRoleChange: (role: AuthRole) => void;
+  onNotify: (msg: string, ok?: boolean) => void;
 }
 
 function formatSimTime(sec: number): string {
@@ -17,10 +20,25 @@ function formatSimTime(sec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-export const TopControlBar: React.FC<Props> = ({ state, wsConnected, networkId }) => {
+export const TopControlBar: React.FC<Props> = ({ state, wsConnected, networkId, role, onRoleChange, onNotify }) => {
   const { lang, toggleLang, t } = useI18n();
   const speeds = [1, 5, 10, 20];
   const isSafe = (state?.collision_count ?? 0) === 0 && (state?.derailment_count ?? 0) === 0;
+
+  const runSim = async (payload: Parameters<typeof api.simControl>[0]) => {
+    try {
+      await api.simControl(payload);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Simulator command rejected', false);
+    }
+  };
+
+  const roleStyle =
+    role === 'TECHNICIAN'
+      ? 'border-amber-500/50 bg-amber-950/50 text-amber-200'
+      : role === 'DISPATCHER'
+        ? 'border-cyan-500/50 bg-cyan-950/50 text-cyan-200'
+        : 'border-slate-600 bg-slate-800 text-slate-300';
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/95 px-4 py-2.5 shadow-lg">
@@ -47,6 +65,21 @@ export const TopControlBar: React.FC<Props> = ({ state, wsConnected, networkId }
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {/* RBAC Role Switcher (Signed Session Token) */}
+        <label className={`flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-semibold ${roleStyle}`}>
+          <UserCheck className="h-3.5 w-3.5 shrink-0" />
+          <select
+            value={role}
+            onChange={(e) => onRoleChange(e.target.value as AuthRole)}
+            className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+            aria-label={t('roleLabel')}
+          >
+            <option value="OBSERVER" className="bg-slate-900 text-slate-200">{t('roleObserver')}</option>
+            <option value="DISPATCHER" className="bg-slate-900 text-cyan-200">{t('roleDispatcher')}</option>
+            <option value="TECHNICIAN" className="bg-slate-900 text-amber-200">{t('roleTechnician')}</option>
+          </select>
+        </label>
+
         {/* Instant EN / فارسی Toggle */}
         <button
           onClick={toggleLang}
@@ -62,7 +95,7 @@ export const TopControlBar: React.FC<Props> = ({ state, wsConnected, networkId }
         </div>
 
         <button
-          onClick={() => api.simControl({ action: state?.paused ? 'play' : 'pause' })}
+          onClick={() => runSim({ action: state?.paused ? 'play' : 'pause' })}
           className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
             state?.paused ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'bg-amber-600 text-white hover:bg-amber-500'
           }`}
@@ -72,7 +105,7 @@ export const TopControlBar: React.FC<Props> = ({ state, wsConnected, networkId }
         </button>
 
         <button
-          onClick={() => api.simControl({ action: 'reset' })}
+          onClick={() => runSim({ action: 'reset' })}
           className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
         >
           <RotateCcw className="h-3.5 w-3.5" />
@@ -83,7 +116,7 @@ export const TopControlBar: React.FC<Props> = ({ state, wsConnected, networkId }
           {speeds.map((sp) => (
             <button
               key={sp}
-              onClick={() => api.simControl({ speed_multiplier: sp })}
+              onClick={() => runSim({ speed_multiplier: sp })}
               className={`rounded px-2 py-1 font-mono text-xs transition ${
                 state?.speed_multiplier === sp ? 'bg-cyan-600 font-bold text-white' : 'text-slate-400 hover:text-white'
               }`}
@@ -94,7 +127,7 @@ export const TopControlBar: React.FC<Props> = ({ state, wsConnected, networkId }
         </div>
 
         <button
-          onClick={() => api.simControl({ ars_enabled: !state?.ars_enabled })}
+          onClick={() => runSim({ ars_enabled: !state?.ars_enabled })}
           className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition ${
             state?.ars_enabled ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300' : 'border-slate-700 bg-slate-800 text-slate-400'
           }`}

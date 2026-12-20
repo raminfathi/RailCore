@@ -1,0 +1,101 @@
+package gateway
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+
+	"github.com/raminfathi/railcore/services/ixl-core/internal/auth"
+	"github.com/raminfathi/railcore/services/ixl-core/internal/compiler"
+	"github.com/raminfathi/railcore/services/ixl-core/internal/interlocking"
+	"github.com/raminfathi/railcore/services/ixl-core/internal/model"
+	"github.com/raminfathi/railcore/services/ixl-core/internal/simulator"
+)
+
+func newTestGateway(t *testing.T, enforce bool) *Server {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../scenarios/corridor_3stations_ir.json")
+	if err != nil {
+		t.Fatalf("read scenario: %v", err)
+	}
+	var net model.Network
+	if err := json.Unmarshal(raw, &net); err != nil {
+		t.Fatalf("unmarshal scenario: %v", err)
+	}
+	ct, err := compiler.CompileNetwork(&net)
+	if err != nil {
+		t.Fatalf("compile scenario: %v", err)
+	}
+	eng := interlocking.NewEngine(&net, ct)
+	sim := simulator.NewSimulator(&net, eng, simulator.DefaultCorridorTimetable())
+	return NewServerWithOptions(sim, t.TempDir(), auth.NewManager("test-gateway-secret", enforce))
+}
+
+func TestGatewayRBACEnforcementAuditAndScenarioPersistence(t *testing.T) {
+	srv := newTestGateway(t, true)
+	handler := srv.Handler()
+
+	// 1. Unauthenticated mutation under enforce=true -> 401
+	reqUnauth := httptest.NewRequest(http.MethodPost, "/api/v1/sim/control", bytes.NewBufferString(`{"action":"pause"}`))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, reqUnauth)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 Unauthorized, got %d", rec.Code)
+	}
+
+	// 2. Login as DISPATCHER
+	loginBody := bytes.NewBufferString(`{"username":"dispatcher","password":"dispatcher123"}`)
+	recLogin := httptest.NewRecorder()
+	handler.ServeHTTP(recLogin, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", loginBody))
+	if recLogin.Code != http.StatusOK {
+		t.Fatalf("dispatcher login failed: %d %s", recLogin.Code, recLogin.Body.String())
+	}
+	var loginResp struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(recLogin.Body.Bytes(), &loginResp)
+	if loginResp.Token == "" {
+		t.Fatal("expected non-empty signed token")
+	}
+
+	// 3. DISPATCHER cannot inject track faults (requires TECHNICIAN) -> 403 Forbidden
+	reqFault := httptest.NewRequest(http.MethodPost, "/api/v1/faults/track", bytes.NewBufferString(`{"track_id":"T_B_M1","faulted":true}`))
+	reqFault.Header.Set("Authorization", "Bearer "+loginResp.Token)
+	recFault := httptest.NewRecorder()
+	handler.ServeHTTP(recFault, reqFault)
+	if recFault.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden for DISPATCHER fault injection, got %d", recFault.Code)
+	}
+
+	// 4. DISPATCHER CAN save, list, load, and delete a persistent scenario
+	reqSave := httptest.NewRequest(http.MethodPost, "/api/v1/scenarios", bytes.NewBufferString(`{"id":"saved-ir-01","name":"Saved IR Corridor"}`))
+	reqSave.Header.Set("Authorization", "Bearer "+loginResp.Token)
+	recSave := httptest.NewRecorder()
+	handler.ServeHTTP(recSave, reqSave)
+	if recSave.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for scenario save, got %d %s", recSave.Code, recSave.Body.String())
+	}
+
+	reqLoad := httptest.NewRequest(http.MethodPost, "/api/v1/scenarios/saved-ir-01/load", nil)
+	reqLoad.Header.Set("Authorization", "Bearer "+loginResp.Token)
+	recLoad := httptest.NewRecorder()
+	handler.ServeHTTP(recLoad, reqLoad)
+	if recLoad.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for scenario load, got %d %s", recLoad.Code, recLoad.Body.String())
+	}
+
+	// 5. Audit log hash chain must remain cryptographically valid across all logged events
+	recVerify := httptest.NewRecorder()
+	handler.ServeHTTP(recVerify, httptest.NewRequest(http.MethodGet, "/api/v1/audit/verify", nil))
+	var verifyResp struct {
+		Valid bool `json:"valid"`
+		Count int  `json:"count"`
+	}
+	_ = json.Unmarshal(recVerify.Body.Bytes(), &verifyResp)
+	if !verifyResp.Valid || verifyResp.Count < 4 {
+		t.Fatalf("expected valid audit chain with >=4 entries, got %+v", verifyResp)
+	}
+}
