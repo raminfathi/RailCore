@@ -8,13 +8,11 @@ import (
 )
 
 type stationIndex struct {
-	tracks        map[string]model.TrackSection
-	pointsByID    map[string]model.Point
-	pointsByTrack map[string]model.Point
-	signalsByID   map[string]model.Signal
-	// key: direction + ":" + approachTrack -> signals standing at exit of approachTrack
-	signalsAtExit map[string][]model.Signal
-	// key: direction + ":" + protectedTrack -> signals guarding entry into protectedTrack
+	tracks         map[string]model.TrackSection
+	pointsByID     map[string]model.Point
+	pointsByTrack  map[string]model.Point
+	signalsByID    map[string]model.Signal
+	signalsAtExit  map[string][]model.Signal
 	signalsAtEntry map[string][]model.Signal
 }
 
@@ -46,7 +44,6 @@ func buildStationIndex(st model.Station) *stationIndex {
 	return idx
 }
 
-// CompileNetwork performs Geographical-to-Tabular compilation of a Network into a ControlTable.
 func CompileNetwork(net *model.Network) (*model.ControlTable, error) {
 	if net == nil {
 		return nil, fmt.Errorf("network is nil")
@@ -55,19 +52,13 @@ func CompileNetwork(net *model.Network) (*model.ControlTable, error) {
 		NetworkID: net.NetworkID,
 		Routes:    []model.Route{},
 	}
-
 	for _, st := range net.Stations {
 		idx := buildStationIndex(st)
-		stRoutes := compileStation(net, st, idx)
-		ct.Routes = append(ct.Routes, stRoutes...)
+		ct.Routes = append(ct.Routes, compileStation(net, st, idx)...)
 	}
-
-	// Deterministic ordering
 	sort.Slice(ct.Routes, func(i, j int) bool {
 		return ct.Routes[i].ID < ct.Routes[j].ID
 	})
-
-	// Build complete Conflicting Routes matrix
 	computeConflicts(net, ct)
 	return ct, nil
 }
@@ -79,38 +70,21 @@ type stepEdge struct {
 
 func nextEdges(idx *stationIndex, curTrack, prevTrack string, dir model.Direction) []stepEdge {
 	if pt, isPoint := idx.pointsByTrack[curTrack]; isPoint {
-		// Determine whether we are entering from the stem (Facing) or from a branch (Trailing)
 		enteringFromStem := (prevTrack == pt.StemTrack) ||
 			(prevTrack == "" && ((dir == model.DirEastbound && pt.StemSide == model.SideWest) ||
 				(dir == model.DirWestbound && pt.StemSide == model.SideEast)))
 
 		if enteringFromStem {
 			return []stepEdge{
-				{
-					nextTrack: pt.NormalTrack,
-					pointReq:  &model.PointReq{PointID: pt.ID, Position: model.PointNormal, Facing: true},
-				},
-				{
-					nextTrack: pt.ReverseTrack,
-					pointReq:  &model.PointReq{PointID: pt.ID, Position: model.PointReverse, Facing: true},
-				},
+				{nextTrack: pt.NormalTrack, pointReq: &model.PointReq{PointID: pt.ID, Position: model.PointNormal, Facing: true}},
+				{nextTrack: pt.ReverseTrack, pointReq: &model.PointReq{PointID: pt.ID, Position: model.PointReverse, Facing: true}},
 			}
 		}
 		if prevTrack == pt.NormalTrack {
-			return []stepEdge{
-				{
-					nextTrack: pt.StemTrack,
-					pointReq:  &model.PointReq{PointID: pt.ID, Position: model.PointNormal, Facing: false},
-				},
-			}
+			return []stepEdge{{nextTrack: pt.StemTrack, pointReq: &model.PointReq{PointID: pt.ID, Position: model.PointNormal, Facing: false}}}
 		}
 		if prevTrack == pt.ReverseTrack {
-			return []stepEdge{
-				{
-					nextTrack: pt.StemTrack,
-					pointReq:  &model.PointReq{PointID: pt.ID, Position: model.PointReverse, Facing: false},
-				},
-			}
+			return []stepEdge{{nextTrack: pt.StemTrack, pointReq: &model.PointReq{PointID: pt.ID, Position: model.PointReverse, Facing: false}}}
 		}
 		return nil
 	}
@@ -135,14 +109,15 @@ func compileStation(net *model.Network, st model.Station, idx *stationIndex) []m
 	var routes []model.Route
 
 	for _, entrySig := range st.Signals {
-		if entrySig.Type == model.SignalBlockBoundary || entrySig.Type == model.SignalBuffer {
+		if entrySig.Type == model.SignalBlockBoundary ||
+			entrySig.Type == model.SignalBuffer ||
+			entrySig.Type == model.SignalAutomaticBlock {
 			continue
 		}
 		if entrySig.ProtectedTrack == "" {
 			continue
 		}
 
-		// DFS from entrySig.ProtectedTrack until hitting an exit signal in the same direction
 		var dfs func(curTrack, prevTrack string, tracks []string, pts []model.PointReq, visited map[string]bool)
 		dfs = func(curTrack, prevTrack string, tracks []string, pts []model.PointReq, visited map[string]bool) {
 			if visited[curTrack] {
@@ -152,25 +127,21 @@ func compileStation(net *model.Network, st model.Station, idx *stationIndex) []m
 			defer delete(visited, curTrack)
 
 			curTracks := append(append([]string{}, tracks...), curTrack)
-
-			// Check if an exit signal stands at the far end of curTrack in entrySig.Direction
 			kExit := fmt.Sprintf("%s:%s", entrySig.Direction, curTrack)
 			if exitSigs := idx.signalsAtExit[kExit]; len(exitSigs) > 0 {
 				for _, exitSig := range exitSigs {
-					if exitSig.ID == entrySig.ID {
+					if exitSig.ID == entrySig.ID || exitSig.Type == model.SignalAutomaticBlock {
 						continue
 					}
-					generated := buildRoutesForPath(net, st, idx, entrySig, exitSig, curTracks, pts)
-					routes = append(routes, generated...)
+					routes = append(routes, buildRoutesForPath(net, st, idx, entrySig, exitSig, curTracks, pts)...)
 				}
-				return // Routes terminate at the first encountered exit signal
+				return
 			}
 
 			for _, edge := range nextEdges(idx, curTrack, prevTrack, entrySig.Direction) {
 				nextPts := append([]model.PointReq{}, pts...)
 				if edge.pointReq != nil {
 					nextPts = append(nextPts, *edge.pointReq)
-					// Include coupled point if configured
 					if ptObj := idx.pointsByID[edge.pointReq.PointID]; ptObj.CoupledWith != "" {
 						nextPts = append(nextPts, model.PointReq{
 							PointID:  ptObj.CoupledWith,
@@ -185,7 +156,6 @@ func compileStation(net *model.Network, st model.Station, idx *stationIndex) []m
 
 		dfs(entrySig.ProtectedTrack, entrySig.ApproachTrack, nil, nil, make(map[string]bool))
 	}
-
 	return routes
 }
 
@@ -198,28 +168,37 @@ func buildRoutesForPath(
 	pts []model.PointReq,
 ) []model.Route {
 	var out []model.Route
-
-	// Determine allowed movement classes based on signal types
 	isSidingOrShunt := entrySig.Type == model.SignalShunt || exitSig.Type == model.SignalBuffer
 
-	// 1. MAIN Route (between Home/Exit and Exit/BlockBoundary)
+	// Collect interlocked Level Crossings situated on any track of this route
+	var lxIDs []string
+	for _, lx := range st.LevelCrossings {
+		for _, t := range tracks {
+			if t == lx.TrackID {
+				lxIDs = append(lxIDs, lx.ID)
+				break
+			}
+		}
+	}
+
 	if !isSidingOrShunt {
 		ovl := computeOverlap(net, idx, exitSig)
 		flanks := computeFlankProtection(idx, entrySig, exitSig, pts, ovl.PointsRequired)
 		srr := computeSRRGroups(idx, tracks, pts)
 
 		mainRoute := model.Route{
-			ID:                fmt.Sprintf("R_%s_TO_%s_MAIN", entrySig.ID, exitSig.ID),
-			StationID:         st.ID,
-			MovementClass:     model.ClassMain,
-			EntrySignal:       entrySig.ID,
-			ExitSignal:        exitSig.ID,
-			Direction:         entrySig.Direction,
-			MainTracks:        tracks,
-			DestAllowOccupied: false,
-			PointsRequired:    dedupPoints(pts),
-			Overlap:           ovl,
-			FlankProtection:   flanks,
+			ID:                   fmt.Sprintf("R_%s_TO_%s_MAIN", entrySig.ID, exitSig.ID),
+			StationID:            st.ID,
+			MovementClass:        model.ClassMain,
+			EntrySignal:          entrySig.ID,
+			ExitSignal:           exitSig.ID,
+			Direction:            entrySig.Direction,
+			MainTracks:           tracks,
+			DestAllowOccupied:    false,
+			PointsRequired:       dedupPoints(pts),
+			Overlap:              ovl,
+			FlankProtection:      flanks,
+			LevelCrossingsClosed: lxIDs,
 			ApproachLocking: model.ApproachLockSpec{
 				ApproachTrack:   entrySig.ApproachTrack,
 				ReleaseTimerSec: net.DefaultApproachTimerSec,
@@ -229,20 +208,20 @@ func buildRoutesForPath(
 		}
 		out = append(out, mainRoute)
 
-		// 2. CALLING-ON Route (if supported by Home signal & destination is inside station)
 		if entrySig.SupportsCallingOn && exitSig.Type == model.SignalExit {
 			coRoute := model.Route{
-				ID:                fmt.Sprintf("R_%s_TO_%s_CALLING_ON", entrySig.ID, exitSig.ID),
-				StationID:         st.ID,
-				MovementClass:     model.ClassCallingOn,
-				EntrySignal:       entrySig.ID,
-				ExitSignal:        exitSig.ID,
-				Direction:         entrySig.Direction,
-				MainTracks:        tracks,
-				DestAllowOccupied: true, // Allowed into occupied platform track
-				PointsRequired:    dedupPoints(pts),
-				Overlap:           model.OverlapSpec{Required: false},
-				FlankProtection:   nil, // Per IUST Slides p.9 & PDF p.82
+				ID:                   fmt.Sprintf("R_%s_TO_%s_CALLING_ON", entrySig.ID, exitSig.ID),
+				StationID:            st.ID,
+				MovementClass:        model.ClassCallingOn,
+				EntrySignal:          entrySig.ID,
+				ExitSignal:           exitSig.ID,
+				Direction:            entrySig.Direction,
+				MainTracks:           tracks,
+				DestAllowOccupied:    true,
+				PointsRequired:       dedupPoints(pts),
+				Overlap:              model.OverlapSpec{Required: false},
+				FlankProtection:      []model.FlankElement{},
+				LevelCrossingsClosed: lxIDs,
 				ApproachLocking: model.ApproachLockSpec{
 					ApproachTrack:   entrySig.ApproachTrack,
 					ReleaseTimerSec: net.DefaultApproachTimerSec,
@@ -253,23 +232,23 @@ func buildRoutesForPath(
 		}
 	}
 
-	// 3. SHUNT Route (from Shunt signal or Exit signal supporting shunt into Siding/Loop)
 	if (entrySig.Type == model.SignalShunt || entrySig.SupportsShunt) &&
 		(exitSig.Type == model.SignalBuffer || exitSig.Type == model.SignalExit) &&
 		isSidingOrShunt {
 		srr := computeSRRGroups(idx, tracks, pts)
 		shuntRoute := model.Route{
-			ID:                fmt.Sprintf("R_%s_TO_%s_SHUNT", entrySig.ID, exitSig.ID),
-			StationID:         st.ID,
-			MovementClass:     model.ClassShunt,
-			EntrySignal:       entrySig.ID,
-			ExitSignal:        exitSig.ID,
-			Direction:         entrySig.Direction,
-			MainTracks:        tracks,
-			DestAllowOccupied: true, // Shunting permitted into occupied siding/track
-			PointsRequired:    dedupPoints(pts),
-			Overlap:           model.OverlapSpec{Required: false},
-			FlankProtection:   nil, // No flank protection required for shunt moves
+			ID:                   fmt.Sprintf("R_%s_TO_%s_SHUNT", entrySig.ID, exitSig.ID),
+			StationID:            st.ID,
+			MovementClass:        model.ClassShunt,
+			EntrySignal:          entrySig.ID,
+			ExitSignal:           exitSig.ID,
+			Direction:            entrySig.Direction,
+			MainTracks:           tracks,
+			DestAllowOccupied:    true,
+			PointsRequired:       dedupPoints(pts),
+			Overlap:              model.OverlapSpec{Required: false},
+			FlankProtection:      []model.FlankElement{},
+			LevelCrossingsClosed: lxIDs,
 			ApproachLocking: model.ApproachLockSpec{
 				ApproachTrack:   entrySig.ApproachTrack,
 				ReleaseTimerSec: 0,
@@ -283,11 +262,7 @@ func buildRoutesForPath(
 }
 
 func computeOverlap(net *model.Network, idx *stationIndex, exitSig model.Signal) model.OverlapSpec {
-	// No station overlap needed if exiting into an interstation block or buffer
-	if exitSig.Type == model.SignalBlockBoundary || exitSig.Type == model.SignalBuffer || exitSig.ProtectedTrack == "" {
-		return model.OverlapSpec{Required: false}
-	}
-	if net.DefaultOverlapM <= 0 {
+	if exitSig.Type == model.SignalBlockBoundary || exitSig.Type == model.SignalBuffer || exitSig.ProtectedTrack == "" || net.DefaultOverlapM <= 0 {
 		return model.OverlapSpec{Required: false}
 	}
 
@@ -297,7 +272,6 @@ func computeOverlap(net *model.Network, idx *stationIndex, exitSig model.Signal)
 		TracksClear:    []string{},
 		PointsRequired: []model.PointReq{},
 	}
-
 	accumulated := 0.0
 	cur := exitSig.ProtectedTrack
 	prev := exitSig.ApproachTrack
@@ -312,21 +286,17 @@ func computeOverlap(net *model.Network, idx *stationIndex, exitSig model.Signal)
 		ovl.TracksClear = append(ovl.TracksClear, cur)
 		accumulated += ts.LengthM
 
-		// Determine point requirement if cur is a point track
 		edges := nextEdges(idx, cur, prev, exitSig.Direction)
 		if len(edges) == 0 {
 			break
 		}
-
-		chosen := edges[0] // Defaults to NORMAL if facing
+		chosen := edges[0]
 		if pt, isPt := idx.pointsByTrack[cur]; isPt && len(edges) == 2 && pt.FlankEscapeReverse {
-			// Prefer dedicated escape/siding branch for overlap to minimize mainline conflict
 			chosen = edges[1]
 		}
 		if chosen.pointReq != nil {
 			ovl.PointsRequired = append(ovl.PointsRequired, *chosen.pointReq)
 		}
-
 		if accumulated >= net.DefaultOverlapM {
 			break
 		}
@@ -338,15 +308,12 @@ func computeOverlap(net *model.Network, idx *stationIndex, exitSig model.Signal)
 	return ovl
 }
 
-// computeFlankProtection implements the IUST priority hierarchy:
-// Priority 1: Lateral/escape points facing a potential fouling movement.
-// Priority 2: Lateral signals locked at RED guarding entry into the protected point.
 func computeFlankProtection(
 	idx *stationIndex,
 	entrySig, exitSig model.Signal,
 	routePts, ovlPts []model.PointReq,
 ) []model.FlankElement {
-	var flanks []model.FlankElement
+	flanks := []model.FlankElement{}
 	seen := make(map[string]bool)
 
 	allPts := append(append([]model.PointReq{}, routePts...), ovlPts...)
@@ -355,25 +322,19 @@ func computeFlankProtection(
 		if !ok {
 			continue
 		}
-		var unusedTrack string
-		if pr.Position == model.PointNormal {
-			unusedTrack = pt.ReverseTrack
-		} else {
+		unusedTrack := pt.ReverseTrack
+		if pr.Position == model.PointReverse {
 			unusedTrack = pt.NormalTrack
 		}
 		if unusedTrack == "" {
 			continue
 		}
 
-		// A fouling train travels FROM unusedTrack TOWARD pt.TrackID
-		var foulingDir model.Direction
-		if pt.StemSide == model.SideWest {
-			foulingDir = model.DirWestbound
-		} else {
+		foulingDir := model.DirWestbound
+		if pt.StemSide == model.SideEast {
 			foulingDir = model.DirEastbound
 		}
 
-		// Priority 1: Is there a point on unusedTrack facing foulingDir?
 		if fpt, hasPt := idx.pointsByTrack[unusedTrack]; hasPt {
 			facingFouling := (foulingDir == model.DirEastbound && fpt.StemSide == model.SideWest) ||
 				(foulingDir == model.DirWestbound && fpt.StemSide == model.SideEast)
@@ -390,15 +351,10 @@ func computeFlankProtection(
 					if !seen[key] {
 						seen[key] = true
 						flanks = append(flanks, model.FlankElement{
-							ElementType:   "POINT",
-							ElementID:     fpt.ID,
-							RequiredState: string(escapePos),
-							Priority:      1,
-							ProtectedBy:   pt.ID,
+							ElementType: "POINT", ElementID: fpt.ID, RequiredState: string(escapePos), Priority: 1, ProtectedBy: pt.ID,
 						})
 					}
 				}
-				// Also lock any signal guarding entry into fpt in foulingDir (Priority 2)
 				kEntry := fmt.Sprintf("%s:%s", foulingDir, fpt.TrackID)
 				for _, sig := range idx.signalsAtEntry[kEntry] {
 					if sig.ID == entrySig.ID || sig.ID == exitSig.ID {
@@ -408,11 +364,7 @@ func computeFlankProtection(
 					if !seen[key] {
 						seen[key] = true
 						flanks = append(flanks, model.FlankElement{
-							ElementType:   "SIGNAL",
-							ElementID:     sig.ID,
-							RequiredState: string(model.AspectRed),
-							Priority:      2,
-							ProtectedBy:   pt.ID,
+							ElementType: "SIGNAL", ElementID: sig.ID, RequiredState: string(model.AspectRed), Priority: 2, ProtectedBy: pt.ID,
 						})
 					}
 				}
@@ -420,7 +372,6 @@ func computeFlankProtection(
 			}
 		}
 
-		// Priority 2: Lock any signal standing at the exit of unusedTrack in foulingDir
 		kExit := fmt.Sprintf("%s:%s", foulingDir, unusedTrack)
 		for _, sig := range idx.signalsAtExit[kExit] {
 			if sig.ID == entrySig.ID || sig.ID == exitSig.ID {
@@ -430,11 +381,7 @@ func computeFlankProtection(
 			if !seen[key] {
 				seen[key] = true
 				flanks = append(flanks, model.FlankElement{
-					ElementType:   "SIGNAL",
-					ElementID:     sig.ID,
-					RequiredState: string(model.AspectRed),
-					Priority:      2,
-					ProtectedBy:   pt.ID,
+					ElementType: "SIGNAL", ElementID: sig.ID, RequiredState: string(model.AspectRed), Priority: 2, ProtectedBy: pt.ID,
 				})
 			}
 		}
@@ -458,17 +405,12 @@ func computeSRRGroups(idx *stationIndex, tracks []string, pts []model.PointReq) 
 	}
 	var groups []model.SRRGroup
 	for i, t := range tracks {
-		groups = append(groups, model.SRRGroup{
-			Seq:          i + 1,
-			TrackID:      t,
-			UnlockPoints: ptByTrack[t],
-		})
+		groups = append(groups, model.SRRGroup{Seq: i + 1, TrackID: t, UnlockPoints: ptByTrack[t]})
 	}
 	return groups
 }
 
 func computeConflicts(net *model.Network, ct *model.ControlTable) {
-	// Map pointID -> trackID across all stations
 	pointTrack := make(map[string]string)
 	singleTrackBlocks := make(map[string]bool)
 	for _, st := range net.Stations {
@@ -483,7 +425,7 @@ func computeConflicts(net *model.Network, ct *model.ControlTable) {
 	}
 
 	for i := range ct.Routes {
-		var conflicts []string
+		conflicts := []string{}
 		for j := range ct.Routes {
 			if i == j {
 				continue
@@ -498,19 +440,15 @@ func computeConflicts(net *model.Network, ct *model.ControlTable) {
 }
 
 func routesConflict(a, b model.Route, pointTrack map[string]string, singleTrackBlocks map[string]bool) bool {
-	// Rule 1: Same entry signal
 	if a.EntrySignal == b.EntrySignal {
 		return true
 	}
 
-	// Detect sequentially chained MAIN Through-Routes (same direction, exit of incoming == entry of outgoing)
 	chainedAB := a.MovementClass == model.ClassMain && b.MovementClass == model.ClassMain &&
 		a.Direction == b.Direction && a.ExitSignal == b.EntrySignal
 	chainedBA := a.MovementClass == model.ClassMain && b.MovementClass == model.ClassMain &&
 		a.Direction == b.Direction && b.ExitSignal == a.EntrySignal
 
-	// Rule 2: Shared tracks
-	// 2a. Any shared MainTrack is ALWAYS a conflict
 	mainA := make(map[string]bool)
 	for _, t := range a.MainTracks {
 		mainA[t] = true
@@ -520,7 +458,6 @@ func routesConflict(a, b model.Route, pointTrack map[string]string, singleTrackB
 			return true
 		}
 	}
-	// 2b. Overlap of A vs MainTracks of B (exempt if A chains directly into B)
 	if !chainedAB {
 		for _, t := range a.Overlap.TracksClear {
 			for _, tb := range b.MainTracks {
@@ -530,7 +467,6 @@ func routesConflict(a, b model.Route, pointTrack map[string]string, singleTrackB
 			}
 		}
 	}
-	// 2c. Overlap of B vs MainTracks of A (exempt if B chains directly into A)
 	if !chainedBA {
 		for _, t := range b.Overlap.TracksClear {
 			for _, ta := range a.MainTracks {
@@ -540,7 +476,6 @@ func routesConflict(a, b model.Route, pointTrack map[string]string, singleTrackB
 			}
 		}
 	}
-	// 2d. Shared Overlap tracks between two routes
 	ovlA := make(map[string]bool)
 	for _, t := range a.Overlap.TracksClear {
 		ovlA[t] = true
@@ -551,7 +486,6 @@ func routesConflict(a, b model.Route, pointTrack map[string]string, singleTrackB
 		}
 	}
 
-	// Rule 3: Point position conflict across route, overlap, and flank points
 	ptsA := collectAllPointStates(a)
 	ptsB := collectAllPointStates(b)
 	for pid, posA := range ptsA {
@@ -560,7 +494,6 @@ func routesConflict(a, b model.Route, pointTrack map[string]string, singleTrackB
 		}
 	}
 
-	// Rule 4: Flank signal locks other's entry signal, or route traverses other's flank point track
 	for _, f := range a.FlankProtection {
 		if f.ElementType == "SIGNAL" && f.ElementID == b.EntrySignal {
 			return true
@@ -588,11 +521,9 @@ func routesConflict(a, b model.Route, pointTrack map[string]string, singleTrackB
 		}
 	}
 
-	// Rule 5: Both routes enter the same single-track block
 	if a.ExitBlockID != "" && a.ExitBlockID == b.ExitBlockID && singleTrackBlocks[a.ExitBlockID] {
 		return true
 	}
-
 	return false
 }
 
@@ -614,7 +545,7 @@ func collectAllPointStates(r model.Route) map[string]model.PointPosition {
 
 func dedupPoints(pts []model.PointReq) []model.PointReq {
 	seen := make(map[string]bool)
-	var res []model.PointReq
+	res := []model.PointReq{}
 	for _, p := range pts {
 		if !seen[p.PointID] {
 			seen[p.PointID] = true

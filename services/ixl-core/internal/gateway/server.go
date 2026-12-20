@@ -26,7 +26,7 @@ func NewServer(sim *simulator.Simulator) *Server {
 }
 
 func (s *Server) StartSimulationLoop(stopCh <-chan struct{}) {
-	ticker := time.NewTicker(200 * time.Millisecond) // 5 Hz live broadcast
+	ticker := time.NewTicker(200 * time.Millisecond)
 	go func() {
 		defer ticker.Stop()
 		for {
@@ -36,7 +36,6 @@ func (s *Server) StartSimulationLoop(stopCh <-chan struct{}) {
 			case <-ticker.C:
 				snap := s.Sim.Snapshot()
 				if !snap.Paused {
-					// Step in small sub-steps (max 0.5s) for smooth kinematics even at 20x speed
 					totalDt := 0.2 * snap.SpeedMultiplier
 					steps := int(totalDt/0.5) + 1
 					subDt := totalDt / float64(steps)
@@ -60,7 +59,7 @@ func (s *Server) broadcastState() {
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -72,28 +71,22 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) registerRoutes() {
 	s.Mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "service": "railcore-ixl-core", "phase": 3})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "service": "railcore-ixl-core", "version": "2.0-7a"})
 	})
-
 	s.Mux.HandleFunc("GET /api/v1/network", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Sim.Net)
 	})
-
 	s.Mux.HandleFunc("GET /api/v1/control-table", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Sim.Engine.ControlTable)
 	})
-
 	s.Mux.HandleFunc("GET /api/v1/state", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Sim.Snapshot())
 	})
-
-	// WebSocket live CTC stream
 	s.Mux.HandleFunc("GET /ws", func(w http.ResponseWriter, r *http.Request) {
 		initRaw, _ := json.Marshal(s.Sim.Snapshot())
 		s.Hub.ServeWS(w, r, initRaw)
 	})
 
-	// NX Entry-Exit Route Call
 	s.Mux.HandleFunc("POST /api/v1/routes/call", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			EntrySignal   string              `json:"entry_signal"`
@@ -116,7 +109,30 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, status, res)
 	})
 
-	// Route Cancel (triggers Approach Locking if train approaching)
+	s.Mux.HandleFunc("POST /api/v1/routes/queue", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			EntrySignal   string              `json:"entry_signal"`
+			ExitSignal    string              `json:"exit_signal"`
+			MovementClass model.MovementClass `json:"movement_class"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if req.MovementClass == "" {
+			req.MovementClass = model.ClassMain
+		}
+		res := s.Sim.Engine.QueueRoute(req.EntrySignal, req.ExitSignal, req.MovementClass)
+		s.broadcastState()
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	s.Mux.HandleFunc("DELETE /api/v1/routes/queue/{id}", func(w http.ResponseWriter, r *http.Request) {
+		removed := s.Sim.Engine.CancelQueuedRoute(r.PathValue("id"))
+		s.broadcastState()
+		writeJSON(w, http.StatusOK, map[string]bool{"removed": removed})
+	})
+
 	s.Mux.HandleFunc("POST /api/v1/routes/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		res := s.Sim.Engine.CancelRoute(r.PathValue("id"))
 		s.broadcastState()
@@ -127,7 +143,6 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, status, res)
 	})
 
-	// Manual Point Throw
 	s.Mux.HandleFunc("POST /api/v1/points/{id}/throw", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Position model.PointPosition `json:"position"`
@@ -145,10 +160,9 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, status, res)
 	})
 
-	// Simulation Clock & ARS Control
 	s.Mux.HandleFunc("POST /api/v1/sim/control", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Action          string   `json:"action"` // play, pause, reset, step
+			Action          string   `json:"action"`
 			SpeedMultiplier *float64 `json:"speed_multiplier"`
 			ARSEnabled      *bool    `json:"ars_enabled"`
 			StepSec         float64  `json:"step_sec"`
@@ -179,7 +193,22 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, http.StatusOK, s.Sim.Snapshot())
 	})
 
-	// AI-TMS Dispatch Plan Override Hook (Ready for Phase 5!)
+	s.Mux.HandleFunc("POST /api/v1/sim/signaling-mode", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			SignalingSystem string `json:"signaling_system"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := s.Sim.Engine.SetSignalingSystem(req.SignalingSystem); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		s.broadcastState()
+		writeJSON(w, http.StatusOK, req)
+	})
+
 	s.Mux.HandleFunc("POST /api/v1/sim/dispatch-plan", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Overrides []simulator.DispatchOverride `json:"overrides"`
@@ -193,7 +222,6 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, http.StatusOK, map[string]any{"applied": len(req.Overrides)})
 	})
 
-	// Fault Injection Endpoints (Technician Terminal)
 	s.Mux.HandleFunc("POST /api/v1/faults/track", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			TrackID string `json:"track_id"`
@@ -208,7 +236,7 @@ func (s *Server) registerRoutes() {
 			return
 		}
 		s.broadcastState()
-		writeJSON(w, http.StatusOK, map[string]any{"track_id": req.TrackID, "faulted": req.Faulted})
+		writeJSON(w, http.StatusOK, req)
 	})
 
 	s.Mux.HandleFunc("POST /api/v1/faults/point", func(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +253,24 @@ func (s *Server) registerRoutes() {
 			return
 		}
 		s.broadcastState()
-		writeJSON(w, http.StatusOK, map[string]any{"point_id": req.PointID, "faulted": req.Faulted})
+		writeJSON(w, http.StatusOK, req)
+	})
+
+	s.Mux.HandleFunc("POST /api/v1/faults/level-crossing", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			LevelCrossingID string `json:"level_crossing_id"`
+			Faulted         bool   `json:"faulted"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := s.Sim.Engine.InjectLevelCrossingFault(req.LevelCrossingID, req.Faulted); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
+		s.broadcastState()
+		writeJSON(w, http.StatusOK, req)
 	})
 
 	s.Mux.HandleFunc("POST /api/v1/faults/delay", func(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +287,7 @@ func (s *Server) registerRoutes() {
 			return
 		}
 		s.broadcastState()
-		writeJSON(w, http.StatusOK, map[string]any{"train_id": req.TrainID, "delay_added_sec": req.DelaySec})
+		writeJSON(w, http.StatusOK, req)
 	})
 
 	s.Mux.HandleFunc("POST /api/v1/faults/spad", func(w http.ResponseWriter, r *http.Request) {
@@ -258,7 +303,7 @@ func (s *Server) registerRoutes() {
 			return
 		}
 		s.broadcastState()
-		writeJSON(w, http.StatusOK, map[string]any{"train_id": req.TrainID, "spad_armed": true})
+		writeJSON(w, http.StatusOK, req)
 	})
 }
 

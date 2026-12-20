@@ -59,14 +59,30 @@
           "length_m": 1222.0,
           "max_speed_kmh": 120.0,
           "west_track": "TC_A_P102",
-          "east_track": "TC_BLK_A_B"
+          "east_track": "TC_BLK_A_B_1"
         },
         {
-          "id": "TC_BLK_A_B",
+          "id": "TC_BLK_A_B_1",
           "role": "BLOCK",
-          "length_m": 8500.0,
+          "length_m": 2833.3,
           "max_speed_kmh": 120.0,
           "west_track": "TC_A_APP_E",
+          "east_track": "TC_BLK_A_B_2"
+        },
+        {
+          "id": "TC_BLK_A_B_2",
+          "role": "BLOCK",
+          "length_m": 2833.3,
+          "max_speed_kmh": 120.0,
+          "west_track": "TC_BLK_A_B_1",
+          "east_track": "TC_BLK_A_B_3"
+        },
+        {
+          "id": "TC_BLK_A_B_3",
+          "role": "BLOCK",
+          "length_m": 2833.3,
+          "max_speed_kmh": 120.0,
+          "west_track": "TC_BLK_A_B_2",
           "east_track": "TC_B_APP_W"
         }
       ],
@@ -122,7 +138,7 @@
           "type": "BLOCK_BOUNDARY",
           "direction": "EASTBOUND",
           "approach_track": "TC_A_APP_E",
-          "protected_track": "TC_BLK_A_B",
+          "protected_track": "TC_BLK_A_B_1",
           "block_id": "BLK_A_B"
         },
         {
@@ -154,8 +170,41 @@
           "approach_track": "TC_A_APP_W",
           "protected_track": "TC_A_EXT_W",
           "block_id": ""
+        },
+        {
+          "id": "S_BLK_A_B_1_E",
+          "type": "AUTO_BLOCK",
+          "direction": "EASTBOUND",
+          "approach_track": "TC_BLK_A_B_1",
+          "protected_track": "TC_BLK_A_B_2",
+          "block_id": "BLK_A_B"
+        },
+        {
+          "id": "S_BLK_A_B_2_E",
+          "type": "AUTO_BLOCK",
+          "direction": "EASTBOUND",
+          "approach_track": "TC_BLK_A_B_2",
+          "protected_track": "TC_BLK_A_B_3",
+          "block_id": "BLK_A_B"
+        },
+        {
+          "id": "S_BLK_A_B_2_W",
+          "type": "AUTO_BLOCK",
+          "direction": "WESTBOUND",
+          "approach_track": "TC_BLK_A_B_3",
+          "protected_track": "TC_BLK_A_B_2",
+          "block_id": "BLK_A_B"
+        },
+        {
+          "id": "S_BLK_A_B_1_W",
+          "type": "AUTO_BLOCK",
+          "direction": "WESTBOUND",
+          "approach_track": "TC_BLK_A_B_2",
+          "protected_track": "TC_BLK_A_B_1",
+          "block_id": "BLK_A_B"
         }
-      ]
+      ],
+      "level_crossings": []
     },
     {
       "id": "ST_B",
@@ -167,7 +216,7 @@
           "role": "APPROACH",
           "length_m": 1222.0,
           "max_speed_kmh": 120.0,
-          "west_track": "TC_BLK_A_B",
+          "west_track": "TC_BLK_A_B_3",
           "east_track": "TC_B_P101"
         },
         {
@@ -218,14 +267,30 @@
           "length_m": 1222.0,
           "max_speed_kmh": 120.0,
           "west_track": "TC_B_P102",
-          "east_track": "TC_BLK_B_C"
+          "east_track": "TC_BLK_B_C_1"
         },
         {
-          "id": "TC_BLK_B_C",
+          "id": "TC_BLK_B_C_1",
           "role": "BLOCK",
-          "length_m": 7200.0,
+          "length_m": 2400.0,
           "max_speed_kmh": 120.0,
           "west_track": "TC_B_APP_E",
+          "east_track": "TC_BLK_B_C_2"
+        },
+        {
+          "id": "TC_BLK_B_C_2",
+          "role": "BLOCK",
+          "length_m": 2400.0,
+          "max_speed_kmh": 120.0,
+          "west_track": "TC_BLK_B_C_1",
+          "east_track": "TC_BLK_B_C_3"
+        },
+        {
+          "id": "TC_BLK_B_C_3",
+          "role": "BLOCK",
+          "length_m": 2400.0,
+          "max_speed_kmh": 120.0,
+          "west_track": "TC_BLK_B_C_2",
           "east_track": "TC_C_APP_W"
         }
       ],
@@ -294,7 +359,7 @@
           "type": "BLOCK_BOUNDARY",
           "direction": "EASTBOUND",
           "approach_track": "TC_B_APP_E",
-          "protected_track": "TC_BLK_B_C",
+          "protected_track": "TC_BLK_B_C_1",
           "block_id": "BLK_B_C"
         },
         {
@@ -339,8 +404,47 @@
           "type": "BLOCK_BOUNDARY",
           "direction": "WESTBOUND",
           "approach_track": "TC_B_APP_W",
-          "protected_track": "TC_BLK_A_B",
+          "protected_track": "TC_BLK_A_B_3",
           "block_id": "BLK_A_B"
+        },
+        {
+          "id": "S_BLK_B_C_1_E",
+          "type": "AUTO_BLOCK",
+          "direction": "EASTBOUND",
+          "approach_track": "TC_BLK_B_C_1",
+          "protected_track": "TC_BLK_B_C_2",
+          "block_id": "BLK_B_C"
+        },
+        {
+          "id": "S_BLK_B_C_2_E",
+          "type": "AUTO_BLOCK",
+          "direction": "EASTBOUND",
+          "approach_track": "TC_BLK_B_C_2",
+          "protected_track": "TC_BLK_B_C_3",
+          "block_id": "BLK_B_C"
+        },
+        {
+          "id": "S_BLK_B_C_2_W",
+          "type": "AUTO_BLOCK",
+          "direction": "WESTBOUND",
+          "approach_track": "TC_BLK_B_C_3",
+          "protected_track": "TC_BLK_B_C_2",
+          "block_id": "BLK_B_C"
+        },
+        {
+          "id": "S_BLK_B_C_1_W",
+          "type": "AUTO_BLOCK",
+          "direction": "WESTBOUND",
+          "approach_track": "TC_BLK_B_C_2",
+          "protected_track": "TC_BLK_B_C_1",
+          "block_id": "BLK_B_C"
+        }
+      ],
+      "level_crossings": [
+        {
+          "id": "LX_B_W",
+          "name": "Highway Crossing West ST_B",
+          "track_id": "TC_B_P101"
         }
       ]
     },
@@ -354,7 +458,7 @@
           "role": "APPROACH",
           "length_m": 1222.0,
           "max_speed_kmh": 120.0,
-          "west_track": "TC_BLK_B_C",
+          "west_track": "TC_BLK_B_C_3",
           "east_track": "TC_C_P101"
         },
         {
@@ -526,8 +630,15 @@
           "type": "BLOCK_BOUNDARY",
           "direction": "WESTBOUND",
           "approach_track": "TC_C_APP_W",
-          "protected_track": "TC_BLK_B_C",
+          "protected_track": "TC_BLK_B_C_3",
           "block_id": "BLK_B_C"
+        }
+      ],
+      "level_crossings": [
+        {
+          "id": "LX_C_W",
+          "name": "Highway Crossing West ST_C",
+          "track_id": "TC_C_P101"
         }
       ]
     }
@@ -539,7 +650,9 @@
       "east_station": "ST_B",
       "single_track": true,
       "track_sections": [
-        "TC_BLK_A_B"
+        "TC_BLK_A_B_1",
+        "TC_BLK_A_B_2",
+        "TC_BLK_A_B_3"
       ]
     },
     {
@@ -548,7 +661,9 @@
       "east_station": "ST_C",
       "single_track": true,
       "track_sections": [
-        "TC_BLK_B_C"
+        "TC_BLK_B_C_1",
+        "TC_BLK_B_C_2",
+        "TC_BLK_B_C_3"
       ]
     }
   ]

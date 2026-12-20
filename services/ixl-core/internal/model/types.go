@@ -27,11 +27,12 @@ const (
 type SignalType string
 
 const (
-	SignalHome          SignalType = "HOME"
-	SignalExit          SignalType = "EXIT"
-	SignalShunt         SignalType = "SHUNT"
-	SignalBlockBoundary SignalType = "BLOCK_BOUNDARY"
-	SignalBuffer        SignalType = "BUFFER"
+	SignalHome           SignalType = "HOME"
+	SignalExit           SignalType = "EXIT"
+	SignalShunt          SignalType = "SHUNT"
+	SignalAutomaticBlock SignalType = "AUTO_BLOCK"
+	SignalBlockBoundary  SignalType = "BLOCK_BOUNDARY"
+	SignalBuffer         SignalType = "BUFFER"
 )
 
 type SignalAspect string
@@ -43,6 +44,22 @@ const (
 	AspectGreen        SignalAspect = "GREEN"
 	AspectCallingOn    SignalAspect = "CALLING_ON"
 	AspectShuntProceed SignalAspect = "SHUNT_PROCEED"
+)
+
+type RouteIndicator string
+
+const (
+	IndicatorNone     RouteIndicator = "NONE"
+	IndicatorStraight RouteIndicator = "STRAIGHT"
+	IndicatorDiverge  RouteIndicator = "DIVERGE"
+)
+
+type GateState string
+
+const (
+	GateOpen         GateState = "OPEN"
+	GateClosedLocked GateState = "CLOSED_LOCKED"
+	GateFaultOpen    GateState = "FAULT_OPEN"
 )
 
 type MovementClass string
@@ -62,10 +79,7 @@ const (
 	TrackFaultOccupied TrackState = "FAULT_OCCUPIED"
 )
 
-// IsOccupied enforces Fail-Safe semantics: FAULT_OCCUPIED is treated as Occupied.
-func (ts TrackState) IsOccupied() bool {
-	return ts != TrackClear
-}
+func (ts TrackState) IsOccupied() bool { return ts != TrackClear }
 
 type LockType string
 
@@ -76,8 +90,6 @@ const (
 	LockApproach LockType = "APPROACH"
 )
 
-// --- Infrastructure Model (railML-inspired) ---
-
 type Network struct {
 	NetworkID               string              `json:"network_id"`
 	SignalingSystem         string              `json:"signaling_system"`
@@ -87,13 +99,20 @@ type Network struct {
 	InterstationBlocks      []InterstationBlock `json:"interstation_blocks"`
 }
 
+type LevelCrossing struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	TrackID string `json:"track_id"`
+}
+
 type Station struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	KmPosition float64        `json:"km_position"`
-	Tracks     []TrackSection `json:"tracks"`
-	Points     []Point        `json:"points"`
-	Signals    []Signal       `json:"signals"`
+	ID             string          `json:"id"`
+	Name           string          `json:"name"`
+	KmPosition     float64         `json:"km_position"`
+	Tracks         []TrackSection  `json:"tracks"`
+	Points         []Point         `json:"points"`
+	Signals        []Signal        `json:"signals"`
+	LevelCrossings []LevelCrossing `json:"level_crossings,omitempty"`
 }
 
 type TrackSection struct {
@@ -138,29 +157,28 @@ type InterstationBlock struct {
 	TrackSections []string `json:"track_sections"`
 }
 
-// --- Auto-Generated Control Table Model ---
-
 type ControlTable struct {
 	NetworkID string  `json:"network_id"`
 	Routes    []Route `json:"routes"`
 }
 
 type Route struct {
-	ID                string           `json:"route_id"`
-	StationID         string           `json:"station_id"`
-	MovementClass     MovementClass    `json:"movement_class"`
-	EntrySignal       string           `json:"entry_signal"`
-	ExitSignal        string           `json:"exit_signal"`
-	Direction         Direction        `json:"direction"`
-	MainTracks        []string         `json:"main_tracks"`
-	DestAllowOccupied bool             `json:"dest_allow_occupied"`
-	PointsRequired    []PointReq       `json:"points_required"`
-	Overlap           OverlapSpec      `json:"overlap"`
-	FlankProtection   []FlankElement   `json:"flank_protection"`
-	ApproachLocking   ApproachLockSpec `json:"approach_locking"`
-	ExitBlockID       string           `json:"exit_block_id,omitempty"`
-	ConflictingRoutes []string         `json:"conflicting_routes"`
-	SRRGroups         []SRRGroup       `json:"srr_groups"`
+	ID                   string           `json:"route_id"`
+	StationID            string           `json:"station_id"`
+	MovementClass        MovementClass    `json:"movement_class"`
+	EntrySignal          string           `json:"entry_signal"`
+	ExitSignal           string           `json:"exit_signal"`
+	Direction            Direction        `json:"direction"`
+	MainTracks           []string         `json:"main_tracks"`
+	DestAllowOccupied    bool             `json:"dest_allow_occupied"`
+	PointsRequired       []PointReq       `json:"points_required"`
+	Overlap              OverlapSpec      `json:"overlap"`
+	FlankProtection      []FlankElement   `json:"flank_protection"`
+	LevelCrossingsClosed []string         `json:"level_crossings_closed,omitempty"`
+	ApproachLocking      ApproachLockSpec `json:"approach_locking"`
+	ExitBlockID          string           `json:"exit_block_id,omitempty"`
+	ConflictingRoutes    []string         `json:"conflicting_routes"`
+	SRRGroups            []SRRGroup       `json:"srr_groups"`
 }
 
 type PointReq struct {
@@ -177,11 +195,11 @@ type OverlapSpec struct {
 }
 
 type FlankElement struct {
-	ElementType   string `json:"element_type"` // "POINT" or "SIGNAL"
+	ElementType   string `json:"element_type"`
 	ElementID     string `json:"element_id"`
-	RequiredState string `json:"required_state"` // "NORMAL", "REVERSE", or "RED"
-	Priority      int    `json:"priority"`       // 1 = Point/Trap, 2 = Signal at Red
-	ProtectedBy   string `json:"protected_by"`   // PointID in route/overlap being protected
+	RequiredState string `json:"required_state"`
+	Priority      int    `json:"priority"`
+	ProtectedBy   string `json:"protected_by"`
 }
 
 type ApproachLockSpec struct {
@@ -194,8 +212,6 @@ type SRRGroup struct {
 	TrackID      string   `json:"track_id"`
 	UnlockPoints []string `json:"unlock_points"`
 }
-
-// --- Vital Command & Audit Types ---
 
 type RejectCode string
 
@@ -210,6 +226,7 @@ const (
 	RejectPointTrackOccupied  RejectCode = "REJECTED_POINT_TRACK_OCCUPIED"
 	RejectPointFault          RejectCode = "REJECTED_POINT_OUT_OF_CORRESPONDENCE"
 	RejectFlankConflict       RejectCode = "REJECTED_FLANK_PROTECTION_UNAVAILABLE"
+	RejectLevelCrossingFault  RejectCode = "REJECTED_LEVEL_CROSSING_FAULT"
 	RejectOpposingBlockLocked RejectCode = "REJECTED_OPPOSING_SINGLE_TRACK_BLOCK"
 	RejectBlockOccupied       RejectCode = "REJECTED_BLOCK_OCCUPIED"
 	RejectTrainAlreadyInRoute RejectCode = "REJECTED_TRAIN_ALREADY_IN_ROUTE"
@@ -222,6 +239,14 @@ type CommandResult struct {
 	Code     RejectCode `json:"code,omitempty"`
 	Message  string     `json:"message"`
 	RouteID  string     `json:"route_id,omitempty"`
+}
+
+type QueuedRoute struct {
+	QueueID       string        `json:"queue_id"`
+	EntrySignal   string        `json:"entry_signal"`
+	ExitSignal    string        `json:"exit_signal"`
+	MovementClass MovementClass `json:"movement_class"`
+	QueuedAt      time.Time     `json:"queued_at"`
 }
 
 type AuditEvent struct {
