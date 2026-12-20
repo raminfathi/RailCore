@@ -1,10 +1,14 @@
 package gateway
 
 import (
+	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/raminfathi/railcore/services/ixl-core/internal/compiler"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/model"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/simulator"
 )
@@ -304,6 +308,79 @@ func (s *Server) registerRoutes() {
 		}
 		s.broadcastState()
 		writeJSON(w, http.StatusOK, req)
+	})
+	// Hot-Reload Corridor Network (Zero-Restart!)
+	s.Mux.HandleFunc("POST /api/v1/network/reload", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Network model.Network           `json:"network"`
+			Trains  []simulator.TrainConfig `json:"trains,omitempty"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		ct, err := compiler.CompileNetwork(&req.Network)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		s.Sim.ReloadNetwork(&req.Network, ct, req.Trains)
+		s.broadcastState()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"network_id":      req.Network.NetworkID,
+			"routes_compiled": len(ct.Routes),
+			"network_version": s.Sim.NetworkVersion,
+		})
+	})
+
+	// Export Auto-Generated Control Table as Excel-ready CSV
+	s.Mux.HandleFunc("GET /api/v1/control-table/export.csv", func(w http.ResponseWriter, r *http.Request) {
+		ct := s.Sim.Engine.ControlTable
+		w.Header().Set("Content-Type", "text/csv")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s_control_table.csv", ct.NetworkID))
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"Route ID", "Station", "Class", "Entry Signal", "Exit Signal", "Main Tracks", "Points", "Overlap", "Flank Protection", "Level Crossings", "Conflicts Count"})
+		for _, rt := range ct.Routes {
+			var pts, flk []string
+			for _, p := range rt.PointsRequired {
+				pts = append(pts, fmt.Sprintf("%s=%s", p.PointID, p.Position))
+			}
+			for _, f := range rt.FlankProtection {
+				flk = append(flk, fmt.Sprintf("P%d:%s=%s", f.Priority, f.ElementID, f.RequiredState))
+			}
+			_ = cw.Write([]string{
+				rt.ID, rt.StationID, string(rt.MovementClass), rt.EntrySignal, rt.ExitSignal,
+				strings.Join(rt.MainTracks, ";"), strings.Join(pts, ";"),
+				strings.Join(rt.Overlap.TracksClear, ";"), strings.Join(flk, ";"),
+				strings.Join(rt.LevelCrossingsClosed, ";"), fmt.Sprintf("%d", len(rt.ConflictingRoutes)),
+			})
+		}
+		cw.Flush()
+	})
+
+	// Live Train Management (Add / Remove Trains at Runtime)
+	s.Mux.HandleFunc("POST /api/v1/trains", func(w http.ResponseWriter, r *http.Request) {
+		var cfg simulator.TrainConfig
+		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		tr, err := s.Sim.AddTrain(cfg)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		s.broadcastState()
+		writeJSON(w, http.StatusCreated, tr)
+	})
+
+	s.Mux.HandleFunc("DELETE /api/v1/trains/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Sim.RemoveTrain(r.PathValue("id")); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
+		s.broadcastState()
+		writeJSON(w, http.StatusOK, map[string]any{"removed": r.PathValue("id")})
 	})
 }
 
