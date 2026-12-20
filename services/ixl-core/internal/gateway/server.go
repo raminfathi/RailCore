@@ -5,17 +5,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/raminfathi/railcore/services/ixl-core/internal/compiler"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/model"
+	"github.com/raminfathi/railcore/services/ixl-core/internal/recorder"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/simulator"
 )
 
 type Server struct {
 	Sim *simulator.Simulator
 	Hub *WSHub
+	Rec *recorder.Recorder
 	Mux *http.ServeMux
 }
 
@@ -23,8 +26,10 @@ func NewServer(sim *simulator.Simulator) *Server {
 	s := &Server{
 		Sim: sim,
 		Hub: NewWSHub(),
+		Rec: recorder.NewRecorder("data", 600),
 		Mux: http.NewServeMux(),
 	}
+	s.Rec.RecordIfDue(sim.Snapshot(), true)
 	s.registerRoutes()
 	return s
 }
@@ -54,8 +59,9 @@ func (s *Server) StartSimulationLoop(stopCh <-chan struct{}) {
 }
 
 func (s *Server) broadcastState() {
-	raw, err := json.Marshal(s.Sim.Snapshot())
-	if err == nil {
+	snap := s.Sim.Snapshot()
+	s.Rec.RecordIfDue(snap, false)
+	if raw, err := json.Marshal(snap); err == nil {
 		s.Hub.Broadcast(raw)
 	}
 }
@@ -75,7 +81,7 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) registerRoutes() {
 	s.Mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "service": "railcore-ixl-core", "version": "2.0-7a"})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "service": "railcore-ixl-core", "version": "2.0-phase10"})
 	})
 	s.Mux.HandleFunc("GET /api/v1/network", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.Sim.Net)
@@ -89,6 +95,101 @@ func (s *Server) registerRoutes() {
 	s.Mux.HandleFunc("GET /ws", func(w http.ResponseWriter, r *http.Request) {
 		initRaw, _ := json.Marshal(s.Sim.Snapshot())
 		s.Hub.ServeWS(w, r, initRaw)
+	})
+
+	// Phase 10: Black-Box Event Recorder & Time-Travel Replay APIs
+	s.Mux.HandleFunc("GET /api/v1/recorder/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.Rec.Status())
+	})
+	s.Mux.HandleFunc("GET /api/v1/recorder/frame/{idx}", func(w http.ResponseWriter, r *http.Request) {
+		idx, err := strconv.Atoi(r.PathValue("idx"))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid frame index"})
+			return
+		}
+		fr, ok := s.Rec.GetFrame(idx)
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "frame not found"})
+			return
+		}
+		writeJSON(w, http.StatusOK, fr)
+	})
+	s.Mux.HandleFunc("GET /api/v1/recorder/export.jsonl", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s_blackbox.jsonl", s.Sim.Net.NetworkID))
+		_, _ = w.Write(s.Rec.ExportJSONL())
+	})
+
+	s.Mux.HandleFunc("POST /api/v1/network/reload", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Network model.Network           `json:"network"`
+			Trains  []simulator.TrainConfig `json:"trains,omitempty"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		ct, err := compiler.CompileNetwork(&req.Network)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		s.Sim.ReloadNetwork(&req.Network, ct, req.Trains)
+		s.Rec.RecordIfDue(s.Sim.Snapshot(), true)
+		s.broadcastState()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"network_id":      req.Network.NetworkID,
+			"routes_compiled": len(ct.Routes),
+			"network_version": s.Sim.NetworkVersion,
+		})
+	})
+
+	s.Mux.HandleFunc("GET /api/v1/control-table/export.csv", func(w http.ResponseWriter, r *http.Request) {
+		ct := s.Sim.Engine.ControlTable
+		w.Header().Set("Content-Type", "text/csv")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s_control_table.csv", ct.NetworkID))
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"Route ID", "Station", "Class", "Entry Signal", "Exit Signal", "Main Tracks", "Points", "Overlap", "Flank Protection", "Level Crossings", "Conflicts Count"})
+		for _, rt := range ct.Routes {
+			var pts, flk []string
+			for _, p := range rt.PointsRequired {
+				pts = append(pts, fmt.Sprintf("%s=%s", p.PointID, p.Position))
+			}
+			for _, f := range rt.FlankProtection {
+				flk = append(flk, fmt.Sprintf("P%d:%s=%s", f.Priority, f.ElementID, f.RequiredState))
+			}
+			_ = cw.Write([]string{
+				rt.ID, rt.StationID, string(rt.MovementClass), rt.EntrySignal, rt.ExitSignal,
+				strings.Join(rt.MainTracks, ";"), strings.Join(pts, ";"),
+				strings.Join(rt.Overlap.TracksClear, ";"), strings.Join(flk, ";"),
+				strings.Join(rt.LevelCrossingsClosed, ";"), fmt.Sprintf("%d", len(rt.ConflictingRoutes)),
+			})
+		}
+		cw.Flush()
+	})
+
+	s.Mux.HandleFunc("POST /api/v1/trains", func(w http.ResponseWriter, r *http.Request) {
+		var cfg simulator.TrainConfig
+		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		tr, err := s.Sim.AddTrain(cfg)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		s.broadcastState()
+		writeJSON(w, http.StatusCreated, tr)
+	})
+
+	s.Mux.HandleFunc("DELETE /api/v1/trains/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Sim.RemoveTrain(r.PathValue("id")); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
+		s.broadcastState()
+		writeJSON(w, http.StatusOK, map[string]any{"removed": r.PathValue("id")})
 	})
 
 	s.Mux.HandleFunc("POST /api/v1/routes/call", func(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +279,7 @@ func (s *Server) registerRoutes() {
 		switch req.Action {
 		case "reset":
 			s.Sim.Reset()
+			s.Rec.RecordIfDue(s.Sim.Snapshot(), true)
 		case "play":
 			p := false
 			s.Sim.SetControl(&p, req.SpeedMultiplier, req.ARSEnabled)
@@ -239,6 +341,7 @@ func (s *Server) registerRoutes() {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
+		s.Rec.RecordIfDue(s.Sim.Snapshot(), true)
 		s.broadcastState()
 		writeJSON(w, http.StatusOK, req)
 	})
@@ -256,6 +359,7 @@ func (s *Server) registerRoutes() {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
+		s.Rec.RecordIfDue(s.Sim.Snapshot(), true)
 		s.broadcastState()
 		writeJSON(w, http.StatusOK, req)
 	})
@@ -273,6 +377,7 @@ func (s *Server) registerRoutes() {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
+		s.Rec.RecordIfDue(s.Sim.Snapshot(), true)
 		s.broadcastState()
 		writeJSON(w, http.StatusOK, req)
 	})
@@ -306,81 +411,9 @@ func (s *Server) registerRoutes() {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
+		s.Rec.RecordIfDue(s.Sim.Snapshot(), true)
 		s.broadcastState()
 		writeJSON(w, http.StatusOK, req)
-	})
-	// Hot-Reload Corridor Network (Zero-Restart!)
-	s.Mux.HandleFunc("POST /api/v1/network/reload", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Network model.Network           `json:"network"`
-			Trains  []simulator.TrainConfig `json:"trains,omitempty"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		ct, err := compiler.CompileNetwork(&req.Network)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		s.Sim.ReloadNetwork(&req.Network, ct, req.Trains)
-		s.broadcastState()
-		writeJSON(w, http.StatusOK, map[string]any{
-			"network_id":      req.Network.NetworkID,
-			"routes_compiled": len(ct.Routes),
-			"network_version": s.Sim.NetworkVersion,
-		})
-	})
-
-	// Export Auto-Generated Control Table as Excel-ready CSV
-	s.Mux.HandleFunc("GET /api/v1/control-table/export.csv", func(w http.ResponseWriter, r *http.Request) {
-		ct := s.Sim.Engine.ControlTable
-		w.Header().Set("Content-Type", "text/csv")
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s_control_table.csv", ct.NetworkID))
-		cw := csv.NewWriter(w)
-		_ = cw.Write([]string{"Route ID", "Station", "Class", "Entry Signal", "Exit Signal", "Main Tracks", "Points", "Overlap", "Flank Protection", "Level Crossings", "Conflicts Count"})
-		for _, rt := range ct.Routes {
-			var pts, flk []string
-			for _, p := range rt.PointsRequired {
-				pts = append(pts, fmt.Sprintf("%s=%s", p.PointID, p.Position))
-			}
-			for _, f := range rt.FlankProtection {
-				flk = append(flk, fmt.Sprintf("P%d:%s=%s", f.Priority, f.ElementID, f.RequiredState))
-			}
-			_ = cw.Write([]string{
-				rt.ID, rt.StationID, string(rt.MovementClass), rt.EntrySignal, rt.ExitSignal,
-				strings.Join(rt.MainTracks, ";"), strings.Join(pts, ";"),
-				strings.Join(rt.Overlap.TracksClear, ";"), strings.Join(flk, ";"),
-				strings.Join(rt.LevelCrossingsClosed, ";"), fmt.Sprintf("%d", len(rt.ConflictingRoutes)),
-			})
-		}
-		cw.Flush()
-	})
-
-	// Live Train Management (Add / Remove Trains at Runtime)
-	s.Mux.HandleFunc("POST /api/v1/trains", func(w http.ResponseWriter, r *http.Request) {
-		var cfg simulator.TrainConfig
-		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		tr, err := s.Sim.AddTrain(cfg)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		s.broadcastState()
-		writeJSON(w, http.StatusCreated, tr)
-	})
-
-	s.Mux.HandleFunc("DELETE /api/v1/trains/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.Sim.RemoveTrain(r.PathValue("id")); err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-			return
-		}
-		s.broadcastState()
-		writeJSON(w, http.StatusOK, map[string]any{"removed": r.PathValue("id")})
 	})
 }
 

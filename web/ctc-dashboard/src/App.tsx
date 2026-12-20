@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutDashboard, Globe, TrainFront, Maximize2, Activity, Table2, Brain } from 'lucide-react';
+import { LayoutDashboard, Globe, TrainFront, Maximize2, Activity, Table2, Brain, History } from 'lucide-react';
 import { AIOptimizeResponse, api, IXL_WS_URL } from './api/client';
 import { CommandResult, ControlTable, Network, SimulatorSnapshot } from './types/railcore';
 import { TopControlBar } from './components/TopControlBar';
@@ -12,6 +12,7 @@ import { CabDMIPanel } from './components/CabDMIPanel';
 import { NationalIranMap } from './components/NationalIranMap';
 import { StationTrainManager } from './components/StationTrainManager';
 import { AILabWorkspace } from './components/AILabWorkspace';
+import { ReplayBar } from './components/ReplayBar';
 
 type WorkspaceTab = 'OVERVIEW' | 'NATIONAL_MAP' | 'AI_LAB' | 'MANAGER' | 'MIMIC_FULL' | 'MAREY_FULL' | 'TABLE_FULL';
 
@@ -20,6 +21,8 @@ export default function App() {
   const [network, setNetwork] = useState<Network | null>(null);
   const [controlTable, setControlTable] = useState<ControlTable | null>(null);
   const [simState, setSimState] = useState<SimulatorSnapshot | null>(null);
+  const [replayMode, setReplayMode] = useState(false);
+  const [replayFrame, setReplayFrame] = useState<SimulatorSnapshot | null>(null);
   const [aiResult, setAiResult] = useState<AIOptimizeResponse | null>(null);
   const [selectedTrainId, setSelectedTrainId] = useState<string>('EXP-101');
   const [wsConnected, setWsConnected] = useState(false);
@@ -80,6 +83,11 @@ export default function App() {
     };
   }, [loadStaticTopology]);
 
+  const displayedState: SimulatorSnapshot | null =
+    replayMode && replayFrame && simState
+      ? { ...replayFrame, marey_history: simState.marey_history }
+      : simState;
+
   const handleCommandFeedback = (res: CommandResult) => {
     const label = res.accepted ? `ACCEPTED: ${res.message}` : `VITAL REJECTED [${res.code}]: ${res.message}`;
     showToast(label, res.accepted);
@@ -87,6 +95,8 @@ export default function App() {
 
   const handleCorridorLoaded = async (networkId: string, routeCount: number) => {
     setAiResult(null);
+    setReplayMode(false);
+    setReplayFrame(null);
     await loadStaticTopology();
     showToast(`Hot-Loaded '${networkId}' (${routeCount} Vital routes compiled!)`, true);
     setActiveTab('OVERVIEW');
@@ -104,7 +114,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <TopControlBar state={simState} wsConnected={wsConnected} networkId={network?.network_id ?? ''} />
+      <TopControlBar state={displayedState} wsConnected={wsConnected} networkId={network?.network_id ?? ''} />
 
       <nav className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-slate-900/70 px-4 py-1.5">
         {tabs.map((t) => (
@@ -123,7 +133,28 @@ export default function App() {
             {t.label}
           </button>
         ))}
+
+        <button
+          onClick={() => setReplayMode((v) => !v)}
+          className={`ml-auto flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold transition ${
+            replayMode
+              ? 'border-amber-400 bg-amber-600 text-white'
+              : 'border-amber-500/40 bg-amber-950/40 text-amber-300 hover:bg-amber-900/50'
+          }`}
+        >
+          <History className="h-3.5 w-3.5" />
+          {replayMode ? 'Exit Replay' : 'Black-Box Replay'}
+        </button>
       </nav>
+
+      <ReplayBar
+        active={replayMode}
+        onFrameLoaded={setReplayFrame}
+        onClose={() => {
+          setReplayMode(false);
+          setReplayFrame(null);
+        }}
+      />
 
       {toast && (
         <div
@@ -135,7 +166,7 @@ export default function App() {
         </div>
       )}
 
-      {!network || !controlTable || !simState ? (
+      {!network || !controlTable || !displayedState ? (
         <div className="flex h-[70vh] flex-col items-center justify-center gap-3 text-slate-400">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />
           <p className="font-mono text-sm">Connecting to RailCore Vital IXL Server (port 8080)...</p>
@@ -149,39 +180,39 @@ export default function App() {
           {activeTab === 'AI_LAB' && <AILabWorkspace network={network} onNotify={showToast} />}
 
           {activeTab === 'MANAGER' && (
-            <StationTrainManager network={network} state={simState} onCorridorLoaded={handleCorridorLoaded} onNotify={showToast} />
+            <StationTrainManager network={network} state={displayedState} onCorridorLoaded={handleCorridorLoaded} onNotify={showToast} />
           )}
 
           {activeTab === 'MIMIC_FULL' && (
             <div className="flex flex-col gap-3">
-              <MimicPanel network={network} state={simState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
-              <CabDMIPanel state={simState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} />
+              <MimicPanel network={network} state={displayedState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
+              <CabDMIPanel state={displayedState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} />
             </div>
           )}
 
           {activeTab === 'MAREY_FULL' && (
             <div className="flex flex-col gap-3">
-              <MareyGraph network={network} state={simState} aiResult={aiResult} />
-              <AIAdvisorPanel network={network} state={simState} aiResult={aiResult} onResult={setAiResult} onNotify={showToast} />
+              <MareyGraph network={network} state={displayedState} aiResult={aiResult} />
+              <AIAdvisorPanel network={network} state={displayedState} aiResult={aiResult} onResult={setAiResult} onNotify={showToast} />
             </div>
           )}
 
           {activeTab === 'TABLE_FULL' && (
-            <ControlTableViewer controlTable={controlTable} state={simState} onCommandFeedback={handleCommandFeedback} />
+            <ControlTableViewer controlTable={controlTable} state={displayedState} onCommandFeedback={handleCommandFeedback} />
           )}
 
           {activeTab === 'OVERVIEW' && (
             <>
-              <MimicPanel network={network} state={simState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
-              <AIAdvisorPanel network={network} state={simState} aiResult={aiResult} onResult={setAiResult} onNotify={showToast} />
+              <MimicPanel network={network} state={displayedState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
+              <AIAdvisorPanel network={network} state={displayedState} aiResult={aiResult} onResult={setAiResult} onNotify={showToast} />
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                <MareyGraph network={network} state={simState} aiResult={aiResult} />
+                <MareyGraph network={network} state={displayedState} aiResult={aiResult} />
                 <div className="flex flex-col gap-3">
-                  <CabDMIPanel state={simState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} />
-                  <TechnicianTerminal network={network} state={simState} onNotify={showToast} />
+                  <CabDMIPanel state={displayedState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} />
+                  <TechnicianTerminal network={network} state={displayedState} onNotify={showToast} />
                 </div>
               </div>
-              <ControlTableViewer controlTable={controlTable} state={simState} onCommandFeedback={handleCommandFeedback} />
+              <ControlTableViewer controlTable={controlTable} state={displayedState} onCommandFeedback={handleCommandFeedback} />
             </>
           )}
         </main>
