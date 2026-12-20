@@ -212,6 +212,7 @@ export interface MareyPoint {
 
 export interface SimulatorSnapshot {
   sim_time_sec: number;
+  network_version?: number;
   speed_multiplier: number;
   paused: boolean;
   ars_enabled: boolean;

@@ -108,6 +108,7 @@ type SimulatorSnapshot struct {
 	Interlocking    interlocking.EngineSnapshot `json:"interlocking"`
 	Trains          []TrainRuntime              `json:"trains"`
 	MareyHistory    []MareyPoint                `json:"marey_history"`
+	NetworkVersion  int                         `json:"network_version"`
 }
 
 type trackMeta struct {
@@ -129,6 +130,7 @@ type Simulator struct {
 	ARSEnabled      bool
 	CollisionCount  int
 	DerailmentCount int
+	NetworkVersion  int
 	MareyHistory    []MareyPoint
 
 	tracksByID    map[string]trackMeta
@@ -822,6 +824,7 @@ func (s *Simulator) Snapshot() SimulatorSnapshot {
 		Interlocking:    s.Engine.Snapshot(),
 		Trains:          trains,
 		MareyHistory:    marey,
+		NetworkVersion:  s.NetworkVersion,
 	}
 }
 
