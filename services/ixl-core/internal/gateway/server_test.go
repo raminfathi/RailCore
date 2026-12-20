@@ -99,3 +99,49 @@ func TestGatewayRBACEnforcementAuditAndScenarioPersistence(t *testing.T) {
 		t.Fatalf("expected valid audit chain with >=4 entries, got %+v", verifyResp)
 	}
 }
+
+func TestGatewayETCSLevel2RBCAndHILBridge(t *testing.T) {
+	srv := newTestGateway(t, false)
+	handler := srv.Handler()
+
+	// 1. ETCS Level 2 RBC Movement Authorities
+	recMA := httptest.NewRecorder()
+	handler.ServeHTTP(recMA, httptest.NewRequest(http.MethodGet, "/api/v1/etcs/rbc/ma", nil))
+	if recMA.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from ETCS RBC MA, got %d", recMA.Code)
+	}
+	var maResp struct {
+		ETCSLevel string `json:"etcs_level"`
+		MAs       []struct {
+			TrainID string `json:"train_id"`
+		} `json:"movement_authorities"`
+	}
+	_ = json.Unmarshal(recMA.Body.Bytes(), &maResp)
+	if maResp.ETCSLevel != "LEVEL_2" || len(maResp.MAs) == 0 {
+		t.Fatalf("unexpected ETCS RBC response: %+v", maResp)
+	}
+
+	// 2. HIL PLC I/O Register Map
+	recHIL := httptest.NewRecorder()
+	handler.ServeHTTP(recHIL, httptest.NewRequest(http.MethodGet, "/api/v1/hil/io-map", nil))
+	if recHIL.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from HIL I/O map, got %d", recHIL.Code)
+	}
+
+	// 3. HIL Coil write rejected for DISPATCHER, allowed for TECHNICIAN
+	reqDisp := httptest.NewRequest(http.MethodPost, "/api/v1/hil/coil", bytes.NewBufferString(`{"kind":"TRACK_FAULT","element_id":"TC_B_M1","value":true}`))
+	reqDisp.Header.Set("X-RailCore-Role", "DISPATCHER")
+	recDisp := httptest.NewRecorder()
+	handler.ServeHTTP(recDisp, reqDisp)
+	if recDisp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for DISPATCHER HIL coil write, got %d", recDisp.Code)
+	}
+
+	reqTech := httptest.NewRequest(http.MethodPost, "/api/v1/hil/coil", bytes.NewBufferString(`{"kind":"TRACK_FAULT","element_id":"TC_B_M1","value":true}`))
+	reqTech.Header.Set("X-RailCore-Role", "TECHNICIAN")
+	recTech := httptest.NewRecorder()
+	handler.ServeHTTP(recTech, reqTech)
+	if recTech.Code != http.StatusOK {
+		t.Fatalf("expected 200 for TECHNICIAN HIL coil write, got %d %s", recTech.Code, recTech.Body.String())
+	}
+}

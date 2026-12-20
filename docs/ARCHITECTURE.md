@@ -1,6 +1,6 @@
 # RailCore Architecture & Design Records (ADR)
 
-This document summarizes the key architectural decisions, safety boundaries, and security controls of **RailCore v2.1**.
+This document summarizes the key architectural decisions, safety boundaries, and security controls of **RailCore v3.0**.
 
 ---
 
@@ -60,4 +60,7 @@ flowchart TB
 - **Decision:** Both `OR-Tools CP-SAT` and the `Safe-RL` policy gradient agent operate exclusively as non-vital advisors. Inside the RL MDP, an explicit Vital Action Mask prevents unsafe single-track head-on entries (`0` collisions), and every override pushed to the live simulator is still re-validated by the Go Vital IXL engine.
 
 ### ADR-005: Bounded Persistent Storage
-- **Decision:** Black-box snapshots (`blackbox_events.jsonl`), audit trails (`audit_log.jsonl`), and user-saved scenarios (`scenarios/*.json`) live under `RAILCORE_DATA_DIR` (mounted via Docker volume `railcore-blackbox-data`). Log files rotate automatically at 10 MiB, and scenario writes use atomic temp-file + `os.Rename` with strict ID sanitization (`^[a-zA-Z0-9_-]{1,64}$`).
+- **Decision:** Black-box snapshots (`blackbox_events.jsonl`), audit trails (`audit_log.jsonl`), and user-saved scenarios (`scenarios/*.json`) live under `RAILCORE_DATA_DIR` (mounted via Docker volume `railcore-blackbox-data`), while trained Neural MLP Safe-RL models persist under `RAILCORE_MODEL_DIR` (`railcore-ai-models`). Log files rotate automatically at 10 MiB, and scenario/model writes use atomic temp-file + rename with strict ID sanitization (`^[a-zA-Z0-9_-]{1,64}$`).
+
+### ADR-006: ETCS Level 2 RBC & Hardware-in-the-Loop (HIL/PLC) Bridge
+- **Decision:** `internal/etcs` derives UNISIG Subset-026 Movement Authorities (`EoA`, `Danger Point`, `SBI`/`EBI` braking curves) directly from Vital IXL snapshots, while `internal/hil` projects track circuits, points, level crossings, and signal aspects into deterministic Modbus-style discrete inputs (`10001+`) and holding registers (`40001+`), with write coils strictly gated by `TECHNICIAN` RBAC and audited.

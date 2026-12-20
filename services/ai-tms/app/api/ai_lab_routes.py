@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from app.ai_lab.eco_driving import (
     EcoDrivingRequest,
@@ -17,7 +17,14 @@ from app.models.tms import (
     StopInput,
     TrainScheduleInput,
 )
-from app.rl.safe_rl_agent import ThreeWayBenchmarkResponse, run_three_way_benchmark
+from app.rl.safe_rl_agent import (
+    PolicyType,
+    SavedRLModelMeta,
+    ThreeWayBenchmarkResponse,
+    evaluate_saved_rl_model,
+    list_saved_rl_models,
+    run_three_way_benchmark,
+)
 
 ai_lab_router = APIRouter(prefix="/api/v1/ai-lab", tags=["Phase 9 AI & Safe-RL Lab"])
 
@@ -77,8 +84,34 @@ def _default_disruption_request() -> OptimizeTrafficRequest:
 
 
 @ai_lab_router.post("/rl-benchmark", response_model=ThreeWayBenchmarkResponse)
-def post_rl_three_way_benchmark(episodes: int = 120, mc_runs: int = 15) -> ThreeWayBenchmarkResponse:
-    return run_three_way_benchmark(_default_disruption_request(), episodes=min(max(episodes, 30), 300), mc_runs=min(max(mc_runs, 5), 30))
+def post_rl_three_way_benchmark(
+    episodes: int = 120,
+    mc_runs: int = 15,
+    policy_type: PolicyType = "neural_mlp",
+    save_model: bool = True,
+) -> ThreeWayBenchmarkResponse:
+    return run_three_way_benchmark(
+        _default_disruption_request(),
+        episodes=min(max(episodes, 30), 300),
+        mc_runs=min(max(mc_runs, 5), 30),
+        policy_type=policy_type,
+        save_model=save_model,
+    )
+
+
+@ai_lab_router.get("/rl-models", response_model=list[SavedRLModelMeta])
+def get_saved_rl_models() -> list[SavedRLModelMeta]:
+    return list_saved_rl_models()
+
+
+@ai_lab_router.post("/rl-models/{model_id}/evaluate", response_model=ThreeWayBenchmarkResponse)
+def post_evaluate_saved_rl_model(model_id: str, mc_runs: int = 15) -> ThreeWayBenchmarkResponse:
+    try:
+        return evaluate_saved_rl_model(_default_disruption_request(), model_id=model_id, mc_runs=min(max(mc_runs, 5), 30))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @ai_lab_router.post("/eco-driving", response_model=EcoDrivingResponse)

@@ -60,6 +60,28 @@ export interface SavedScenarioMeta {
   saved_at: string;
 }
 
+export interface ETCSMovementAuthority {
+  rbc_id: string;
+  etcs_level: string;
+  mode: string;
+  supervision_status: string;
+  train_id: string;
+  sim_time_sec: number;
+  current_track_id: string;
+  next_signal_id: string;
+  next_signal_aspect: string;
+  end_of_authority_m: number;
+  overlap_m: number;
+  danger_point_m: number;
+  release_speed_kmh: number;
+  current_speed_kmh: number;
+  permitted_speed_kmh: number;
+  warning_speed_kmh: number;
+  sbi_speed_kmh: number;
+  ebi_speed_kmh: number;
+  atp_intervention: boolean;
+}
+
 const AUTH_TOKEN_KEY = 'railcore_auth_token';
 const AUTH_ROLE_KEY = 'railcore_auth_role';
 
@@ -172,6 +194,13 @@ export const api = {
     ),
   deleteScenario: (id: string) =>
     fetchJSON<{ deleted: string }>(`${IXL_HTTP_BASE}/scenarios/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getETCSMovementAuthorities: () =>
+    fetchJSON<{ etcs_level: string; sim_time_sec: number; movement_authorities: ETCSMovementAuthority[] }>(
+      `${IXL_HTTP_BASE}/etcs/rbc/ma`,
+    ),
+  getETCSTrainMA: (trainId: string) =>
+    fetchJSON<ETCSMovementAuthority>(`${IXL_HTTP_BASE}/etcs/rbc/ma/${encodeURIComponent(trainId)}`),
+  getHILMap: () => fetchJSON<Record<string, unknown>>(`${IXL_HTTP_BASE}/hil/io-map`),
 
   callRoute: (entry_signal: string, exit_signal: string, movement_class: MovementClass = 'MAIN') =>
     postCommand('/routes/call', { entry_signal, exit_signal, movement_class }),

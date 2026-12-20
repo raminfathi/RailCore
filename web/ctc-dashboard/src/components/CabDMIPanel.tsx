@@ -1,6 +1,7 @@
-import React from 'react';
-import { Gauge, ShieldAlert } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Gauge, ShieldAlert, Radio } from 'lucide-react';
 import { SimulatorSnapshot } from '../types/railcore';
+import { api, ETCSMovementAuthority } from '../api/client';
 import { useI18n } from '../i18n/I18nContext';
 
 interface Props {
@@ -11,10 +12,28 @@ interface Props {
 
 export const CabDMIPanel: React.FC<Props> = ({ state, selectedTrainId, onSelectTrain }) => {
   const { t } = useI18n();
+  const [rbcMA, setRbcMA] = useState<ETCSMovementAuthority | null>(null);
   const train =
     state.trains.find((tr) => tr.config.id === selectedTrainId) ??
     state.trains.find((tr) => tr.status !== 'SCHEDULED' && tr.status !== 'COMPLETED') ??
     state.trains[0];
+
+  const activeTrainId = train?.config.id ?? '';
+  const tickBucket = Math.floor(state.sim_time_sec);
+
+  useEffect(() => {
+    if (!activeTrainId) return;
+    let cancelled = false;
+    api
+      .getETCSTrainMA(activeTrainId)
+      .then((ma) => {
+        if (!cancelled) setRbcMA(ma);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTrainId, tickBucket]);
 
   if (!train) return null;
 
@@ -84,6 +103,26 @@ export const CabDMIPanel: React.FC<Props> = ({ state, selectedTrainId, onSelectT
           )}
         </div>
       </div>
+
+      {/* v3.0 ETCS Level 2 RBC Movement Authority & Dynamic Braking Supervision Strip */}
+      {rbcMA && rbcMA.train_id === train.config.id && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/25 bg-slate-950/90 px-2.5 py-1.5 font-mono text-[10.5px]">
+          <span className="flex items-center gap-1 font-bold text-cyan-300">
+            <Radio className="h-3 w-3 text-emerald-400" />
+            {t('etcsL2Badge')} • {rbcMA.mode}/{rbcMA.supervision_status}
+          </span>
+          <span dir="ltr" className="text-slate-300">
+            {t('etcsEoA')}: <strong className="text-white">{Math.round(rbcMA.end_of_authority_m)}m</strong>
+          </span>
+          <span dir="ltr" className="text-slate-300">
+            {t('etcsDangerPt')}: <strong className="text-amber-300">{Math.round(rbcMA.danger_point_m)}m</strong>
+          </span>
+          <span dir="ltr" className="text-slate-300">
+            {t('etcsCurves')}: <strong className="text-cyan-300">{Math.round(rbcMA.sbi_speed_kmh)}</strong> /{' '}
+            <strong className="text-red-400">{Math.round(rbcMA.ebi_speed_kmh)} km/h</strong>
+          </span>
+        </div>
+      )}
     </section>
   );
 };

@@ -2,12 +2,12 @@
   <a href="README.fa.md">🇮🇷 نسخه فارسی (Persian README)</a>
 </div>
 
-# RailCore v2.0 🚆🚦
+# RailCore v3.0 🚆🚦
 
-**Open-Source Electronic Interlocking (Vital IXL), Auto-Signaling CAD Engine, National OCC Map, Interactive CTC Simulator & AI/Safe-RL Traffic Management Platform**
+**Open-Source Electronic Interlocking (Vital IXL), ETCS Level 2 RBC, HIL/PLC Bridge, Auto-Signaling CAD Engine, National OCC Map, Interactive CTC Simulator & Neural Safe-RL Traffic Management Platform**
 
-[![CI](https://github.com/raminfathi/railcore/actions/workflows/ci.yml/badge.svg)](https://github.com/raminfathi/railcore/actions)
-![Release](https://img.shields.io/badge/Release-v2.0.0-10B981)
+[![CI](https://github.com/raminfathi/RailCore/actions/workflows/ci.yml/badge.svg)](https://github.com/raminfathi/RailCore/actions)
+![Release](https://img.shields.io/badge/Release-v3.0.0-10B981)
 ![Go](https://img.shields.io/badge/Vital_IXL-Go_1.22_(Zero_Deps)-00ADD8?logo=go)
 ![Python](https://img.shields.io/badge/AI_&_Safe--RL-FastAPI_+_OR--Tools_+_NumPy-3776AB?logo=python)
 ![React](https://img.shields.io/badge/CTC_HMI-React_+_TypeScript_+_SVG-61DAFB?logo=react)
@@ -69,26 +69,26 @@ In real-world railway signaling, neither a human CTC dispatcher nor an AI/RL age
 
 ## Key Capabilities
 
-### 1. Vital Electronic Interlocking & Geo-to-Tabular Compiler (`services/ixl-core` — Go)
+### 1. Vital Electronic Interlocking, ETCS Level 2 RBC & Security (`services/ixl-core` — Go)
 - **Automatic Control Table Compilation:** Traverses any station/corridor graph to auto-generate `MAIN`, `CALLING_ON`, and `SHUNT` routes with **Priority-1 Flank Protection (escape/lateral points)**, **Priority-2 Flank Protection (signals locked at RED)**, **Overlap**, **Through-Route Overlap Exemption**, **Interlocked Level Crossings**, **Sectional Route Release (SRR)** groups, and full **Conflicting Route** matrices.
 - **3-Aspect & 4-Aspect Signaling + ABS/APB:** Live switching between `THREE_ASPECT` and `FOUR_ASPECT (Double Yellow)` with 3-section Automatic Block Signals (`ABS`) and opposing single-track tumble-down (`APB`).
-- **Deterministic Vital Safety:** Enforces Zero-Collision single-track direction lock, Track Locking (no point throw under train), Fail-Safe Track Circuit / Point / Level Crossing faults, 60s Approach Locking, Route Holding, Route Queuing/Stacking, and **SPAD -> ATP Emergency Braking** inside Overlap.
-- **Zero-Restart Hot-Reload & Black-Box Recorder:** Dynamically reloads newly designed stations/corridors, spawns/removes trains live, exports Excel-ready Control Table `.csv`, and records `.jsonl` snapshots for **Incident Time-Travel Replay**.
+- **ETCS Level 2 RBC & HIL/PLC Bridge:** Computes UNISIG Subset-026 **Movement Authorities (EoA, Danger Point, Release Speed, SBI/EBI braking curves)** via `/api/v1/etcs/rbc/ma` and exposes a deterministic Modbus-style Hardware-in-the-Loop I/O register map (`/api/v1/hil/io-map`, `/api/v1/hil/coil`).
+- **Deterministic Vital Safety & Zero-Dep Security:** Enforces Zero-Collision direction lock, Track Locking, Fail-Safe faults, 60s Approach Locking, Route Queuing, **SPAD -> ATP Emergency Braking**, 3-tier **RBAC (`OBSERVER` / `DISPATCHER` / `TECHNICIAN`)** with HMAC-SHA256 signed tokens, **SHA-256 hash-chained Audit Log**, atomic **Persistent Scenario Storage**, and rotating `.jsonl` Black-Box snapshots.
 
 ### 2. Auto-Signaling CAD & National OCC Registry (`services/ai-tms` — Python / NetworkX)
 - **Automated Signaling Design:** Converts raw multi-station blueprints into `railcore-ml` corridors and `railML 3.2` XML, automatically placing `HOME`, `EXIT`, `SHUNT`, `BUFFER`, `BLOCK_BOUNDARY`, and `AUTO_BLOCK` signals plus interlocked Level Crossings.
 - **UIC Braking & Operational Headway Engine:** Implements kinematic & UIC passenger/freight Service Braking Distance formulas (with braking weight $\lambda$ and gradient $i$), driver sighting distance (`10 s`), DC Track Circuit `≤ 1000 m` auto-upgrade to `AXLE_COUNTER`, and operational headway multipliers (`+66%` mainline / `+33%` metro).
-- **National Iran Rail Network Map:** Interactive macro OCC map featuring 5 real Iranian railway corridors (**Semnan–Damghan–Shahroud**, **Qom–Arak–Andimeshk**, **Bafgh–Sirjan–Bandar Abbas**, **Kashan–Badroud–Isfahan 160 km/h 4-Aspect**, and **Qazvin–Zanjan–Tabriz**) with 1-click Hot-Reload into live CTC.
+- **National Iran Rail Network Map:** Interactive macro OCC map featuring **6 real Iranian railway corridors** — including the **Tehran–Varamin–Garmsar Double-Track ETCS L2 (160 km/h)** corridor alongside **Semnan–Damghan–Shahroud**, **Qom–Arak–Andimeshk**, **Bafgh–Sirjan–Bandar Abbas**, **Kashan–Badroud–Isfahan (160 km/h 4-Aspect)**, and **Qazvin–Zanjan–Tabriz** — with 1-click Hot-Reload into live CTC.
 
-### 3. AI Traffic Management & Safe-RL Research Lab (`services/ai-tms` — OR-Tools + NumPy)
+### 3. AI Traffic Management & Neural Safe-RL Research Lab (`services/ai-tms` — OR-Tools + NumPy)
 - **OR-Tools CP-SAT Global Rescheduler:** Models single-track Blocking Time (`NoOverlap`) and platform allocation (`OptionalIntervalVar` M1 vs. L2) to minimize weighted network delay, displaying **Before (FIFO) vs. After (CP-SAT)** trajectories on the Marey Graph and pushing approved overrides to Vital IXL.
-- **Safe-RL Policy Gradient Dispatcher:** Gymnasium-style single-track corridor MDP protected by a **Vital Action-Masking Safety Shield (`0` collisions)**. Trains live across randomized disruptions and runs a **3-way Monte Carlo benchmark (`FIFO` vs. `Safe-RL` vs. `OR-Tools CP-SAT`)**.
+- **Neural MLP Safe-RL Dispatcher & Model Persistence:** Gymnasium-style corridor MDP protected by a **Vital Action-Masking Safety Shield (`0` collisions)** supporting both a **2-Layer Residual Neural MLP (`134` params)** and **Linear (`6` params)** policy, with atomic JSON weight persistence (`/api/v1/ai-lab/rl-models`), zero-training reload evaluation, and a **3-way Monte Carlo benchmark (`FIFO` vs. `Safe-RL` vs. `OR-Tools CP-SAT`)**.
 - **ATO Green-Wave Eco-Driving:** Longitudinal Davis resistance physics optimizing 4-phase driving (**Accelerate → Cruise → Coasting Vector → Brake**) to cut traction energy (`kWh`) and `CO₂` with zero extra delay.
 - **Point Machine Predictive Maintenance AI:** Reproduces the 5-phase 380V 3-phase motor current signature (healthy, dry slide chairs, blade obstruction, motor winding wear) with anomaly Z-score, Health Score (`0–100`), and Remaining Useful Throws (`RUL`).
 
 ### 4. Multi-Workspace Bilingual CTC Dashboard (`web/ctc-dashboard` — React + TypeScript + SVG)
-- Dedicated fullscreen workspaces: **OCC Overview**, **Iran National Map**, **AI & Safe-RL Lab**, **Stations & Fleet Designer**, **Mimic Fullscreen (with per-station HD zoom)**, **Marey & Timetable (with time/station zoom)**, **Control Table**, and **Black-Box Time-Travel Replay**.
-- Full **English (LTR) / Persian (RTL)** interface with domain-accurate railway signaling terminology while preserving LTR engineering geometry on all SVG diagrams.
+- Dedicated fullscreen workspaces: **OCC Overview**, **Iran National Map**, **AI & Safe-RL Lab**, **Stations & Fleet Designer (with Saved Scenarios)**, **Mimic Fullscreen (with per-station HD zoom)**, **Marey & Timetable**, **Control Table**, **Audit & Security (SHA-256 Chain)**, and **Black-Box Time-Travel Replay**.
+- Full **English (LTR) / Persian (RTL)** interface (100% dictionary parity verified by Vitest) with domain-accurate railway signaling terminology while preserving LTR engineering geometry on all SVG diagrams, served behind a production **Nginx Reverse Proxy** for REST and WebSocket.
 
 ---
 
@@ -131,13 +131,15 @@ npm run dev
 
 ---
 
-## Verification Suite
+## Verification Suite (**44 Automated Tests**)
 
 | Service | Test Suite | Coverage |
 | :--- | :--- | :--- |
-| `services/ixl-core` | `go test -v ./...` (**17 tests**) | Control Table compilation, Zero Head-On, Track Locking, Flank Protection, 60s Approach Lock, SRR, 3/4-Aspect ABS, Level Crossings, Route Queue, Multi-Train Zero-Collision, SPAD/ATP, Hot-Reload, Black-Box Recorder |
-| `services/ai-tms` | `pytest -v` (**12 tests**) | UIC Passenger/Freight SBD, IUST Headway Worked Example, NetworkX Auto-Signaling, Iran 5-Corridor Catalog, OR-Tools CP-SAT, Safe-RL 3-Way Monte Carlo, ATO Eco-Driving, Point Machine 4-Fault AI, railML 3.2, RailGuard/RailSight Bridges |
-| `web/ctc-dashboard` | `npm run build` | Strict TypeScript type-checking & Vite production bundle |
+| `services/ixl-core` | `go test -v -race ./...` (**25 tests**) | Control Table compilation, Zero Head-On, Track Locking, Flank Protection, 60s Approach Lock, SRR, 3/4-Aspect ABS, Level Crossings, Route Queue, SPAD/ATP, Hot-Reload, Black-Box Recorder, **ETCS L2 RBC MA/Curves**, **HIL/PLC I/O Bridge**, **RBAC HMAC Auth**, **SHA-256 Audit Chain**, **Persistent Scenario Store** |
+| `services/ai-tms` | `pytest -v` (**14 tests**) | UIC Passenger/Freight SBD, IUST Headway Worked Example, NetworkX Auto-Signaling, **Iran 6-Corridor Catalog (incl. Double-Track ETCS L2)**, OR-Tools CP-SAT, **Neural MLP Safe-RL Persistence & 3-Way Monte Carlo**, ATO Eco-Driving, Point Machine 4-Fault AI, railML 3.2, RailGuard/RailSight Bridges |
+| `web/ctc-dashboard` | `npm test && npm run build` (**5 tests**) | Vitest **EN/FA 100% i18n parity**, API client auth/error checks, strict TypeScript type-checking & Vite production bundle |
+
+> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for Architecture Decision Records (ADRs) and [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ---
 

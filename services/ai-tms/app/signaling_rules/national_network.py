@@ -227,4 +227,41 @@ NATIONAL_CORRIDORS: dict[str, tuple[NationalCorridorSummary, CorridorBlueprint]]
             ],
         ),
     ),
+    "corridor-tehran-garmsar-double": (
+        NationalCorridorSummary(
+            id="corridor-tehran-garmsar-double",
+            name="Tehran – Varamin – Garmsar Double-Track (ETCS L2)",
+            name_fa="محور دوخطه تهران – ورامین – گرمسار (ETCS سطح ۲)",
+            region="Tehran / Metro-East",
+            signaling_tech="Double-Track • 4-Aspect ABS + ETCS Level 2 RBC",
+            max_speed_kmh=160.0,
+            single_track=False,
+            length_km=114.0,
+            gradient_max_permille=-5.0,
+            color="#22d3ee",
+            description="High-capacity electrified double-track eastern gateway of Tehran featuring independent opposing lines, 4-aspect ABS, and ETCS Level 2 RBC supervision.",
+            stations=[
+                NationalStationNode(id="ST_THR", name="Tehran", name_fa="تهران", lat=35.66, lon=51.39, map_x=355, map_y=215, is_hub=True),
+                NationalStationNode(id="ST_VAR", name="Varamin", name_fa="ورامین", lat=35.32, lon=51.64, map_x=384, map_y=222),
+                NationalStationNode(id="ST_GRM", name="Garmsar", name_fa="گرمسار", lat=35.22, lon=52.34, map_x=414, map_y=218, is_hub=True),
+            ],
+        ),
+        CorridorBlueprint(
+            network_id="corridor-tehran-garmsar-double",
+            line_type="MAINLINE",
+            signaling_system="FOUR_ASPECT",
+            target_headway_sec=150.0,
+            braking_rate_ms2=0.65,
+            train_length_m=300.0,
+            stations=[
+                StationBlueprint(id="ST_THR", code="THR", name="Tehran Central Hub", km_position=0.0, passing_tracks=3, has_siding_trap=True, max_speed_main_kmh=160.0),
+                StationBlueprint(id="ST_VAR", code="VAR", name="Varamin Double-Track", km_position=10.0, passing_tracks=3, has_siding_trap=True, max_speed_main_kmh=160.0),
+                StationBlueprint(id="ST_GRM", code="GRM", name="Garmsar Junction", km_position=20.0, passing_tracks=3, has_siding_trap=True, max_speed_main_kmh=160.0),
+            ],
+            segments=[
+                InterstationSegmentBlueprint(id="BLK_THR_VAR", west_station="ST_THR", east_station="ST_VAR", length_m=7500.0, single_track=False, max_speed_kmh=160.0, gradient_permille=-4.0),
+                InterstationSegmentBlueprint(id="BLK_VAR_GRM", west_station="ST_VAR", east_station="ST_GRM", length_m=7800.0, single_track=False, max_speed_kmh=160.0, gradient_permille=-5.0),
+            ],
+        ),
+    ),
 }

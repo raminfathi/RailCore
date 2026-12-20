@@ -13,6 +13,8 @@ import (
 	"github.com/raminfathi/railcore/services/ixl-core/internal/audit"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/auth"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/compiler"
+	"github.com/raminfathi/railcore/services/ixl-core/internal/etcs"
+	"github.com/raminfathi/railcore/services/ixl-core/internal/hil"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/model"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/recorder"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/simulator"
@@ -142,9 +144,80 @@ func (s *Server) registerRoutes() {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status":       "ok",
 			"service":      "railcore-ixl-core",
-			"version":      "2.1.0",
+			"version":      "3.0.0",
 			"auth_enforce": s.Auth.EnforceEnabled(),
 		})
+	})
+
+	// v3.0: ETCS Level 2 Radio Block Centre (RBC) Movement Authorities (UNISIG Subset-026)
+	s.Mux.HandleFunc("GET /api/v1/etcs/rbc/ma", func(w http.ResponseWriter, r *http.Request) {
+		snap := s.Sim.Snapshot()
+		mas := etcs.BuildMovementAuthorities(s.Sim.Net, snap)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"etcs_level":            "LEVEL_2",
+			"sim_time_sec":          snap.SimTimeSec,
+			"movement_authorities":  mas,
+		})
+	})
+
+	s.Mux.HandleFunc("GET /api/v1/etcs/rbc/ma/{trainId}", func(w http.ResponseWriter, r *http.Request) {
+		trainID := r.PathValue("trainId")
+		snap := s.Sim.Snapshot()
+		for _, ma := range etcs.BuildMovementAuthorities(s.Sim.Net, snap) {
+			if ma.TrainID == trainID {
+				writeJSON(w, http.StatusOK, ma)
+				return
+			}
+		}
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": fmt.Sprintf("train %s not found", trainID)})
+	})
+
+	// v3.0: Hardware-in-the-Loop (HIL) / PLC Modbus-Compatible Register Bridge
+	s.Mux.HandleFunc("GET /api/v1/hil/io-map", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, hil.BuildIOMapSnapshot(s.Sim.Net, s.Sim.Snapshot()))
+	})
+
+	s.Mux.HandleFunc("POST /api/v1/hil/coil", func(w http.ResponseWriter, r *http.Request) {
+		p, ok := s.authorize(w, r, auth.RoleTechnician, "HIL_COIL_WRITE", "plc-bridge")
+		if !ok {
+			return
+		}
+		var req struct {
+			Kind      string `json:"kind"` // TRACK_FAULT, POINT_NORMAL, POINT_REVERSE, LX_FAULT
+			ElementID string `json:"element_id"`
+			Value     bool   `json:"value"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		var err error
+		switch strings.ToUpper(strings.TrimSpace(req.Kind)) {
+		case "TRACK_FAULT":
+			err = s.Sim.Engine.InjectTrackFault(req.ElementID, req.Value)
+		case "LX_FAULT":
+			err = s.Sim.Engine.InjectLevelCrossingFault(req.ElementID, req.Value)
+		case "POINT_NORMAL":
+			res := s.Sim.Engine.ThrowPointManual(req.ElementID, model.PointNormal)
+			if !res.Accepted {
+				err = fmt.Errorf("%s: %s", res.Code, res.Message)
+			}
+		case "POINT_REVERSE":
+			res := s.Sim.Engine.ThrowPointManual(req.ElementID, model.PointReverse)
+			if !res.Accepted {
+				err = fmt.Errorf("%s: %s", res.Code, res.Message)
+			}
+		default:
+			err = fmt.Errorf("unsupported HIL coil kind %q", req.Kind)
+		}
+		if err != nil {
+			s.auditAction(p, "HIL_COIL_WRITE", req.ElementID, false, "HIL_ERROR", err.Error())
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		s.broadcastState()
+		s.auditAction(p, "HIL_COIL_WRITE", fmt.Sprintf("%s:%s=%t", req.Kind, req.ElementID, req.Value), true, "OK", "Applied PLC HIL coil write")
+		writeJSON(w, http.StatusOK, map[string]any{"applied": true, "kind": req.Kind, "element_id": req.ElementID, "value": req.Value})
 	})
 
 	// Phase 12 / v2.1: RBAC Authentication Endpoints

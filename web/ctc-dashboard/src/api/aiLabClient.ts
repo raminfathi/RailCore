@@ -9,7 +9,22 @@ export interface PolicyMethodSummary {
   vital_safety_violations: number;
 }
 
+export type RLPolicyType = 'neural_mlp' | 'linear';
+
+export interface SavedRLModelMeta {
+  model_id: string;
+  architecture: string;
+  hidden_dim: number;
+  parameter_count: number;
+  training_episodes: number;
+  mc_vs_fifo_gain_pct: number;
+  saved_at: string;
+}
+
 export interface ThreeWayBenchmarkResponse {
+  policy_architecture?: string;
+  parameter_count?: number;
+  saved_model_id?: string | null;
   training_episodes: number;
   training_time_ms: number;
   learned_weights: Record<string, number>;
@@ -62,10 +77,23 @@ export interface PointDiagnosticResponse {
 }
 
 export const aiLabApi = {
-  runRLBenchmark: (episodes = 120, mcRuns = 15): Promise<ThreeWayBenchmarkResponse> =>
-    fetchJSON<ThreeWayBenchmarkResponse>(`${AI_TMS_HTTP_BASE}/ai-lab/rl-benchmark?episodes=${episodes}&mc_runs=${mcRuns}`, {
-      method: 'POST',
-    }),
+  runRLBenchmark: (
+    episodes = 120,
+    mcRuns = 15,
+    policyType: RLPolicyType = 'neural_mlp',
+    saveModel = true,
+  ): Promise<ThreeWayBenchmarkResponse> =>
+    fetchJSON<ThreeWayBenchmarkResponse>(
+      `${AI_TMS_HTTP_BASE}/ai-lab/rl-benchmark?episodes=${episodes}&mc_runs=${mcRuns}&policy_type=${policyType}&save_model=${saveModel}`,
+      { method: 'POST' },
+    ),
+  listSavedModels: (): Promise<SavedRLModelMeta[]> =>
+    fetchJSON<SavedRLModelMeta[]>(`${AI_TMS_HTTP_BASE}/ai-lab/rl-models`),
+  evaluateSavedModel: (modelId: string, mcRuns = 15): Promise<ThreeWayBenchmarkResponse> =>
+    fetchJSON<ThreeWayBenchmarkResponse>(
+      `${AI_TMS_HTTP_BASE}/ai-lab/rl-models/${encodeURIComponent(modelId)}/evaluate?mc_runs=${mcRuns}`,
+      { method: 'POST' },
+    ),
   runEcoDriving: (payload: {
     train_id: string;
     mass_tons: number;
