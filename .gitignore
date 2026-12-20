@@ -20,6 +20,7 @@ dist/
 *.db
 *.sqlite
 *.log
+services/ixl-core/data/
 
 # IDE / OS
 .vscode/
