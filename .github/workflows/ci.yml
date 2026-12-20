@@ -1,0 +1,49 @@
+name: RailCore CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  go-vital-ixl:
+    name: Go Vital IXL & Zero-Collision Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ixl-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - run: go test -v -race ./...
+
+  python-ai-tms:
+    name: Python Auto-Signaling & OR-Tools CP-SAT Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ai-tms
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: pytest -v
+
+  web-ctc-build:
+    name: React/TS CTC Dashboard Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/ctc-dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci
+      - run: npm run build
