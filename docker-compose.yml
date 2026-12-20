@@ -1,0 +1,30 @@
+services:
+  ixl-core:
+    build:
+      context: .
+      dockerfile: services/ixl-core/Dockerfile
+    container_name: railcore-ixl-core
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - RAILCORE_SCENARIO=/app/scenarios/corridor_3stations_ir.json
+
+  ai-tms:
+    build:
+      context: .
+      dockerfile: services/ai-tms/Dockerfile
+    container_name: railcore-ai-tms
+    ports:
+      - "8000:8000"
+
+  ctc-dashboard:
+    build:
+      context: .
+      dockerfile: web/ctc-dashboard/Dockerfile
+    container_name: railcore-ctc-dashboard
+    ports:
+      - "5173:80"
+    depends_on:
+      - ixl-core
+      - ai-tms
