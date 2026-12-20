@@ -24,10 +24,11 @@ const (
 
 type TimetableStop struct {
 	StationID       string  `json:"station_id"`
-	PlatformTrackID string  `json:"platform_track_id"` // e.g. TC_B_M1 or TC_B_L2
+	PlatformTrackID string  `json:"platform_track_id"`
 	ScheduledArrSec float64 `json:"scheduled_arr_sec"`
 	ScheduledDepSec float64 `json:"scheduled_dep_sec"`
 	DwellSec        float64 `json:"dwell_sec"`
+	NonStop         bool    `json:"non_stop,omitempty"`
 	ActualArrSec    float64 `json:"actual_arr_sec,omitempty"`
 	ActualDepSec    float64 `json:"actual_dep_sec,omitempty"`
 	Arrived         bool    `json:"arrived"`
@@ -37,7 +38,7 @@ type TimetableStop struct {
 type TrainConfig struct {
 	ID                string          `json:"id"`
 	Name              string          `json:"name"`
-	TrainType         string          `json:"train_type"` // PASSENGER / FREIGHT
+	TrainType         string          `json:"train_type"`
 	Direction         model.Direction `json:"direction"`
 	LengthM           float64         `json:"length_m"`
 	MaxSpeedKmh       float64         `json:"max_speed_kmh"`
@@ -72,8 +73,14 @@ type TrainRuntime struct {
 	ATPEmergencyBrake bool        `json:"atp_emergency_brake"`
 	SPADCount         int         `json:"spad_count"`
 
+	// Live ETCS Cab Signaling / DMI Telemetry
+	NextSignalID      string  `json:"next_signal_id"`
+	NextSignalAspect  string  `json:"next_signal_aspect"`
+	DistanceToSigM    float64 `json:"distance_to_sig_m"`
+	PermittedSpeedKmh float64 `json:"permitted_speed_kmh"`
+	TargetSpeedKmh    float64 `json:"target_speed_kmh"`
+
 	pathHistory []TrackVisit
-	dwellStart  float64
 }
 
 type MareyPoint struct {
@@ -126,7 +133,7 @@ type Simulator struct {
 
 	tracksByID    map[string]trackMeta
 	pointsByTrack map[string]model.Point
-	exitSigLookup map[string]model.Signal // "DIR:ApproachTrack" -> signal
+	exitSigLookup map[string]model.Signal
 	prevOccupied  map[string]bool
 	lastMareySec  float64
 }
@@ -159,10 +166,16 @@ func (s *Simulator) indexTopology() {
 	}
 	blockBounds := make(map[string][2]float64)
 	for _, b := range s.Net.InterstationBlocks {
-		wKm := stationKm[b.WestStation]
-		eKm := stationKm[b.EastStation]
-		for _, tid := range b.TrackSections {
-			blockBounds[tid] = [2]float64{wKm + 0.6, eKm - 0.6}
+		wKm := stationKm[b.WestStation] + 0.6
+		eKm := stationKm[b.EastStation] - 0.6
+		n := float64(len(b.TrackSections))
+		if n < 1 {
+			n = 1
+		}
+		for idx, tid := range b.TrackSections {
+			segW := wKm + (float64(idx)/n)*(eKm-wKm)
+			segE := wKm + (float64(idx+1)/n)*(eKm-wKm)
+			blockBounds[tid] = [2]float64{segW, segE}
 		}
 	}
 
@@ -219,16 +232,17 @@ func (s *Simulator) loadTrains(configs []TrainConfig) {
 			initKm = startMeta.kmEast
 		}
 		s.Trains[cfg.ID] = &TrainRuntime{
-			Config:         cfgCopy,
-			Status:         TrainScheduled,
-			CurrentTrackID: cfg.StartTrackID,
-			KmPosition:     initKm,
-			OccupiedTracks: []string{},
+			Config:            cfgCopy,
+			Status:            TrainScheduled,
+			CurrentTrackID:    cfg.StartTrackID,
+			KmPosition:        initKm,
+			OccupiedTracks:    []string{},
+			PermittedSpeedKmh: cfg.MaxSpeedKmh,
+			TargetSpeedKmh:    cfg.MaxSpeedKmh,
 		}
 	}
 }
 
-// Reset restores simulation clock, Vital IXL, and initial train schedules.
 func (s *Simulator) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -257,11 +271,9 @@ func (s *Simulator) SetControl(paused *bool, speedMult *float64, ars *bool) {
 	}
 }
 
-// ApplyDispatchOverrides lets Phase 5 AI-TMS adjust platform assignments & hold times cleanly.
 func (s *Simulator) ApplyDispatchOverrides(overrides []DispatchOverride) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
 	for _, ov := range overrides {
 		tr, ok := s.Trains[ov.TrainID]
 		if !ok {
@@ -302,22 +314,20 @@ func (s *Simulator) InjectSPAD(trainID string) error {
 	return nil
 }
 
-// Step advances the entire simulation by dtSec simulated seconds.
 func (s *Simulator) Step(dtSec float64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.SimTimeSec += dtSec
 	s.Engine.Tick(dtSec)
+	s.Engine.ProcessRouteQueue()
 
-	// Deterministic train update order
 	ids := make([]string, 0, len(s.Trains))
 	for id := range s.Trains {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 
-	// 1. Spawn scheduled trains & run ARS if enabled
 	for _, id := range ids {
 		tr := s.Trains[id]
 		if tr.Status == TrainScheduled && s.SimTimeSec >= tr.Config.SpawnTimeSec {
@@ -331,15 +341,12 @@ func (s *Simulator) Step(dtSec float64) {
 		}
 	}
 
-	// 2. Integrate train physics
 	for _, id := range ids {
 		s.stepTrainPhysics(s.Trains[id], dtSec)
 	}
 
-	// 3. Synchronize physical head+tail track occupancy with Vital IXL
 	s.syncOccupancyAndVerifySafety(ids)
 
-	// 4. Record Marey Time-Distance Graph points every 5 sim-seconds
 	if s.SimTimeSec-s.lastMareySec >= 5.0 {
 		s.lastMareySec = s.SimTimeSec
 		for _, id := range ids {
@@ -377,8 +384,30 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 		return
 	}
 
-	// Handle ATP Emergency Braking after SPAD
+	meta := s.tracksByID[tr.CurrentTrackID]
+	lineLimitMS := math.Min(tr.Config.MaxSpeedKmh, meta.track.MaxSpeedKmh) / 3.6
+	if pt, isPt := s.pointsByTrack[tr.CurrentTrackID]; isPt {
+		if s.Engine.GetPointPosition(pt.ID) == model.PointReverse && pt.MaxSpeedReverseKmh > 0 {
+			lineLimitMS = math.Min(lineLimitMS, pt.MaxSpeedReverseKmh/3.6)
+		}
+	}
+
+	distToTrackEnd := math.Max(0, meta.track.LengthM-tr.TrackOffsetM)
+	sig, hasSig := s.exitSigLookup[fmt.Sprintf("%s:%s", tr.Config.Direction, tr.CurrentTrackID)]
+
+	// Populate live Cab DMI telemetry
+	tr.PermittedSpeedKmh = math.Round(lineLimitMS*3.6*10) / 10
+	tr.DistanceToSigM = math.Round(distToTrackEnd*10) / 10
+	if hasSig {
+		tr.NextSignalID = sig.ID
+		tr.NextSignalAspect = string(s.Engine.GetSignalAspect(sig.ID))
+	} else {
+		tr.NextSignalID = "-"
+		tr.NextSignalAspect = "GREEN"
+	}
+
 	if tr.ATPEmergencyBrake {
+		tr.TargetSpeedKmh = 0
 		tr.SpeedMS = math.Max(0, tr.SpeedMS-tr.Config.EmergencyBrakeMS2*dtSec)
 		tr.SpeedKmh = tr.SpeedMS * 3.6
 		s.advanceTrainDistance(tr, tr.SpeedMS*dtSec)
@@ -390,7 +419,6 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 		return
 	}
 
-	// Check if dwelling at a scheduled station stop
 	if tr.Status == TrainDwelling {
 		stop := s.activeStopAtTrack(tr)
 		if stop != nil {
@@ -404,6 +432,7 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 				tr.Status = TrainRunning
 			} else {
 				tr.DelaySec = math.Max(0, s.SimTimeSec-stop.ScheduledDepSec)
+				tr.TargetSpeedKmh = 0
 				return
 			}
 		} else {
@@ -411,31 +440,22 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 		}
 	}
 
-	meta := s.tracksByID[tr.CurrentTrackID]
-	lineLimitMS := math.Min(tr.Config.MaxSpeedKmh, meta.track.MaxSpeedKmh) / 3.6
-
-	// Enforce turnout reverse speed limit when physically on a point in REVERSE
-	if pt, isPt := s.pointsByTrack[tr.CurrentTrackID]; isPt {
-		if s.Engine.GetPointPosition(pt.ID) == model.PointReverse && pt.MaxSpeedReverseKmh > 0 {
-			lineLimitMS = math.Min(lineLimitMS, pt.MaxSpeedReverseKmh/3.6)
-		}
-	}
-
-	distToTrackEnd := math.Max(0, meta.track.LengthM-tr.TrackOffsetM)
-	sig, hasSig := s.exitSigLookup[fmt.Sprintf("%s:%s", tr.Config.Direction, tr.CurrentTrackID)]
-
-	// Determine target speed from upcoming stop OR upcoming signal aspect
 	targetSpeedMS := lineLimitMS
 	mustStopAtTrackEnd := false
 	stopMarginM := 15.0
 
-	// 1. Check scheduled platform stop on current track
 	if stop := s.activeStopAtTrack(tr); stop != nil && !stop.Completed {
-		mustStopAtTrackEnd = true
-		stopMarginM = 30.0
+		if stop.NonStop {
+			stop.Arrived = true
+			stop.Completed = true
+			stop.ActualArrSec = s.SimTimeSec
+			stop.ActualDepSec = s.SimTimeSec
+		} else {
+			mustStopAtTrackEnd = true
+			stopMarginM = 30.0
+		}
 	}
 
-	// 2. Check exit signal aspect on current track (if not a virtual block boundary)
 	if hasSig && sig.Type != model.SignalBlockBoundary {
 		aspect := s.Engine.GetSignalAspect(sig.ID)
 		switch aspect {
@@ -444,25 +464,24 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 				mustStopAtTrackEnd = true
 			}
 		case model.AspectYellow:
-			targetSpeedMS = math.Min(targetSpeedMS, 45.0/3.6)
+			targetSpeedMS = math.Min(targetSpeedMS, 55.0/3.6)
+		case model.AspectDoubleYellow:
+			targetSpeedMS = math.Min(targetSpeedMS, 85.0/3.6)
 		case model.AspectCallingOn, model.AspectShuntProceed:
 			targetSpeedMS = math.Min(targetSpeedMS, 20.0/3.6)
 		}
-	} else if !hasSig {
-		// End of corridor track with no next track -> complete once cleared
-		if s.nextTrackForTrain(tr) == "" {
-			if distToTrackEnd <= 20.0 {
-				tr.SpeedMS = 0
-				tr.SpeedKmh = 0
-				tr.Status = TrainCompleted
-				tr.OccupiedTracks = []string{}
-				return
-			}
+	} else if !hasSig && s.nextTrackForTrain(tr) == "" {
+		if distToTrackEnd <= 20.0 {
+			tr.SpeedMS = 0
+			tr.SpeedKmh = 0
+			tr.Status = TrainCompleted
+			tr.OccupiedTracks = []string{}
+			return
 		}
 	}
 
-	// Apply smooth kinematic service braking curve v_allowed = sqrt(2 * b * d_rem)
 	if mustStopAtTrackEnd {
+		tr.TargetSpeedKmh = 0
 		dRem := math.Max(0, distToTrackEnd-stopMarginM)
 		if dRem <= 1.0 && tr.SpeedMS <= 0.5 {
 			tr.SpeedMS = 0
@@ -481,9 +500,10 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 		}
 		brakeAllowed := math.Sqrt(2.0 * tr.Config.ServiceBrakeMS2 * dRem)
 		targetSpeedMS = math.Min(targetSpeedMS, brakeAllowed)
+	} else {
+		tr.TargetSpeedKmh = math.Round(targetSpeedMS*3.6*10) / 10
 	}
 
-	// Update velocity with acceleration / service braking limits
 	if tr.SpeedMS < targetSpeedMS {
 		tr.SpeedMS = math.Min(targetSpeedMS, tr.SpeedMS+tr.Config.AccelMS2*dtSec)
 		tr.Status = TrainRunning
@@ -491,7 +511,6 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 		tr.SpeedMS = math.Max(targetSpeedMS, tr.SpeedMS-tr.Config.ServiceBrakeMS2*dtSec)
 	}
 	tr.SpeedKmh = tr.SpeedMS * 3.6
-
 	s.advanceTrainDistance(tr, tr.SpeedMS*dtSec)
 }
 
@@ -507,17 +526,13 @@ func (s *Simulator) advanceTrainDistance(tr *TrainRuntime, deltaM float64) {
 		if tr.TrackOffsetM < meta.track.LengthM {
 			break
 		}
-
-		// Crossing track boundary! Check SPAD against signal if present
 		if sig, hasSig := s.exitSigLookup[fmt.Sprintf("%s:%s", tr.Config.Direction, tr.CurrentTrackID)]; hasSig {
 			if sig.Type != model.SignalBlockBoundary && s.Engine.GetSignalAspect(sig.ID) == model.AspectRed {
 				if tr.SPADActive {
-					// SPAD occurred! Trigger ATP Emergency Brake immediately!
 					tr.SPADActive = false
 					tr.ATPEmergencyBrake = true
 					tr.SPADCount++
 				} else {
-					// Clamp safely before signal
 					tr.TrackOffsetM = meta.track.LengthM - 1.0
 					tr.SpeedMS = 0
 					tr.SpeedKmh = 0
@@ -549,7 +564,6 @@ func (s *Simulator) advanceTrainDistance(tr *TrainRuntime, deltaM float64) {
 		})
 	}
 
-	// Compute occupied tracks from [TailDistM, HeadDistM]
 	tailDist := math.Max(0, tr.HeadDistM-tr.Config.LengthM)
 	occ := []string{}
 	for _, v := range tr.pathHistory {
@@ -559,7 +573,6 @@ func (s *Simulator) advanceTrainDistance(tr *TrainRuntime, deltaM float64) {
 	}
 	tr.OccupiedTracks = occ
 
-	// Interpolate corridor KmPosition for Marey Graph
 	meta := s.tracksByID[tr.CurrentTrackID]
 	frac := math.Max(0, math.Min(1, tr.TrackOffsetM/math.Max(1, meta.track.LengthM)))
 	if tr.Config.Direction == model.DirEastbound {
@@ -580,14 +593,12 @@ func (s *Simulator) nextTrackForTrain(tr *TrainRuntime) string {
 		enteringFromStem := (prevTrack == pt.StemTrack) ||
 			(prevTrack == "" && ((tr.Config.Direction == model.DirEastbound && pt.StemSide == model.SideWest) ||
 				(tr.Config.Direction == model.DirWestbound && pt.StemSide == model.SideEast)))
-
 		if enteringFromStem {
 			if pos == model.PointReverse {
 				return pt.ReverseTrack
 			}
 			return pt.NormalTrack
 		}
-		// Trailing point: verify blade alignment (Safety monitor!)
 		if (prevTrack == pt.NormalTrack && pos != model.PointNormal) ||
 			(prevTrack == pt.ReverseTrack && pos != model.PointReverse) {
 			s.DerailmentCount++
@@ -616,36 +627,48 @@ func (s *Simulator) activeStopAtTrack(tr *TrainRuntime) *TimetableStop {
 	return nil
 }
 
-// runARSForTrain implements Automatic Route Setting (ARS) — always vetted by Vital IXL!
+// runARSForTrain implements ARS with 15-second GREEN Departure Pre-Clearing and Non-Stop Through-Route Lookahead.
 func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
-	if tr.Status != TrainRunning && tr.Status != TrainWaitingSig {
+	if tr.Status == TrainScheduled || tr.Status == TrainCompleted || tr.Status == TrainATPHalted {
 		return
 	}
 	if tr.SPADActive || tr.ATPEmergencyBrake {
 		return
 	}
-	if s.SimTimeSec < tr.HoldUntilSec {
+
+	// Pre-clear EXIT signal 15s before departure so GREEN is clearly visible!
+	if tr.Status == TrainDwelling {
+		stop := s.activeStopAtTrack(tr)
+		if stop == nil {
+			return
+		}
+		depTarget := math.Max(stop.ScheduledDepSec, stop.ActualArrSec+stop.DwellSec) + tr.ExtraDelaySec
+		depTarget = math.Max(depTarget, tr.HoldUntilSec)
+		if depTarget-s.SimTimeSec > 15.0 {
+			return
+		}
+	} else if s.SimTimeSec < tr.HoldUntilSec {
 		return
 	}
 
 	sig, hasSig := s.exitSigLookup[fmt.Sprintf("%s:%s", tr.Config.Direction, tr.CurrentTrackID)]
-	if !hasSig || sig.Type == model.SignalBlockBoundary || sig.Type == model.SignalBuffer {
+	if !hasSig || sig.Type == model.SignalBlockBoundary || sig.Type == model.SignalBuffer || sig.Type == model.SignalAutomaticBlock {
 		return
 	}
 	if s.Engine.GetSignalAspect(sig.ID) != model.AspectRed {
 		return
 	}
 
-	// Only request route when approaching signal (within 1100m) or ready to depart platform
 	meta := s.tracksByID[tr.CurrentTrackID]
-	if meta.track.LengthM-tr.TrackOffsetM > 1100.0 {
+	if tr.Status != TrainDwelling && meta.track.LengthM-tr.TrackOffsetM > 1100.0 {
 		return
 	}
-	if stop := s.activeStopAtTrack(tr); stop != nil && !stop.Completed {
-		return
+	if tr.Status != TrainDwelling {
+		if stop := s.activeStopAtTrack(tr); stop != nil && !stop.Completed && !stop.NonStop {
+			return
+		}
 	}
 
-	// Find candidate MAIN routes starting from sig.ID
 	var candidates []model.Route
 	for _, r := range s.Engine.ControlTable.Routes {
 		if r.EntrySignal == sig.ID && r.MovementClass == model.ClassMain {
@@ -657,9 +680,11 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 	}
 
 	preferredTrack := ""
+	isNonStopStation := false
 	for _, st := range tr.Config.Stops {
 		if !st.Completed && st.StationID == candidates[0].StationID {
 			preferredTrack = st.PlatformTrackID
+			isNonStopStation = st.NonStop
 			break
 		}
 	}
@@ -679,6 +704,17 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 		}
 		res := s.Engine.CallRoute(cand.EntrySignal, cand.ExitSignal, model.ClassMain)
 		if res.Accepted {
+			// Through-Route Lookahead: if train is NonStop, also pre-clear exit signal so HOME signal cascades GREEN!
+			if sig.Type == model.SignalHome && isNonStopStation {
+				for _, dep := range s.Engine.ControlTable.Routes {
+					if dep.EntrySignal == cand.ExitSignal && dep.MovementClass == model.ClassMain {
+						if dep.ExitBlockID == "" || s.targetStationHasFreePlatform(dep.ExitBlockID, dep.Direction) {
+							_ = s.Engine.CallRoute(dep.EntrySignal, dep.ExitSignal, model.ClassMain)
+						}
+						break
+					}
+				}
+			}
 			return
 		}
 	}
@@ -730,20 +766,17 @@ func (s *Simulator) syncOccupancyAndVerifySafety(trainIDs []string) {
 		}
 	}
 
-	// Safety Monitor: detect any physical track collision
 	for _, list := range trackToTrains {
 		if len(list) > 1 {
 			s.CollisionCount++
 		}
 	}
 
-	// Notify Vital IXL of newly occupied tracks first (critical for SRR sequence!)
 	for tid := range newOccupied {
 		if !s.prevOccupied[tid] {
 			_ = s.Engine.SetTrackOccupancy(tid, true)
 		}
 	}
-	// Notify Vital IXL of vacated tracks
 	for tid := range s.prevOccupied {
 		if !newOccupied[tid] {
 			_ = s.Engine.SetTrackOccupancy(tid, false)

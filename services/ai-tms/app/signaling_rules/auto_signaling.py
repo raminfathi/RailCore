@@ -18,17 +18,16 @@ MIN_TRACK_CIRCUIT_M = 25.0       # IUST Ch. 3.1.4 (p. 42): Must exceed max inner
 
 def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
     """
-    Auto-Signaling Rule Engine:
+    Auto-Signaling Rule Engine (v2.0):
     1. Computes UIC/Kinematic SBD, optimal aspect system, and operational headway.
-    2. Builds station track layouts, turnouts, and interstation single/double-track blocks.
-    3. Automatically places Home, Exit/Starter, Shunt, Buffer, and Block Boundary signals.
+    2. Builds station layouts, turnouts, interlocked Level Crossings, and 3-section ABS blocks.
+    3. Automatically places Home, Exit/Starter, Shunt, Buffer, Block Boundary, and AUTO_BLOCK signals.
     4. Selects Track Circuit vs. Axle Counter per segment (enforcing DC TC <= 1000m rule).
     5. Verifies topological graph integrity via NetworkX and emits railcore-ml JSON.
     """
     if not bp.stations:
         raise ValueError("Corridor must contain at least one station")
 
-    # Step 1: Run capacity & braking analysis using max corridor speed
     max_speed = max(
         [s.max_speed_main_kmh for s in bp.stations] + [seg.max_speed_kmh for seg in bp.segments]
     )
@@ -46,15 +45,11 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
     if chosen_system == "AUTO":
         chosen_system = cap.recommended_system if cap.recommended_system != "MOVING_BLOCK" else "FOUR_ASPECT"
 
-    # Select overlap: capped to min station point zone so station overlaps stay cleanly inside point zones
     min_pt_zone = min(s.point_zone_length_m for s in bp.stations)
     nominal_overlap = 200.0 if chosen_system == "FOUR_ASPECT" else 300.0
     default_overlap_m = min(nominal_overlap, min_pt_zone)
-
-    # Approach track length >= 1.1 * SBD (IUST p. 19 recommendation for Distant/Home spacing)
     approach_length_m = max(1000.0, round(cap.recommended_distant_spacing_min_m, 0))
 
-    # Map interstation segments by west/east station
     seg_east_of: dict[str, InterstationSegmentBlueprint] = {seg.west_station: seg for seg in bp.segments}
     seg_west_of: dict[str, InterstationSegmentBlueprint] = {seg.east_station: seg for seg in bp.segments}
 
@@ -79,29 +74,28 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
             detection_assignments[tid] = "TRACK_CIRCUIT_DC"
         G.add_node(tid, station=station_id, role=track_dict["role"], length_m=length_m)
 
-    # Create interstation blocks first
-    block_track_by_id: dict[str, str] = {}
+    # Divide every interstation block into 3 ABS sub-sections for live GREEN/YELLOW/2-YELLOW/RED cascading
+    block_tracks_by_id: dict[str, list[str]] = {}
     for seg in bp.segments:
-        blk_tid = f"TC_{seg.id}"
-        block_track_by_id[seg.id] = blk_tid
+        sub_tracks = [f"TC_{seg.id}_1", f"TC_{seg.id}_2", f"TC_{seg.id}_3"]
+        block_tracks_by_id[seg.id] = sub_tracks
         railcore_blocks.append(
             {
                 "id": seg.id,
                 "west_station": seg.west_station,
                 "east_station": seg.east_station,
                 "single_track": seg.single_track,
-                "track_sections": [blk_tid],
+                "track_sections": sub_tracks,
             }
         )
 
-    # Build each station automatically
     for idx_st, st in enumerate(bp.stations):
         c = st.code
         west_seg = seg_west_of.get(st.id)
         east_seg = seg_east_of.get(st.id)
 
-        west_blk_tid = block_track_by_id[west_seg.id] if west_seg else f"TC_{c}_EXT_W"
-        east_blk_tid = block_track_by_id[east_seg.id] if east_seg else f"TC_{c}_EXT_E"
+        west_blk_tid = block_tracks_by_id[west_seg.id][-1] if west_seg else f"TC_{c}_EXT_W"
+        east_blk_tid = block_tracks_by_id[east_seg.id][0] if east_seg else f"TC_{c}_EXT_E"
         west_blk_id = west_seg.id if west_seg else ""
         east_blk_id = east_seg.id if east_seg else ""
 
@@ -119,7 +113,6 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
         points: list[dict] = []
         signals: list[dict] = []
 
-        # External West feeder track for the westernmost station
         if west_seg is None:
             ext_w = {
                 "id": west_blk_tid,
@@ -133,7 +126,6 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
             register_track(ext_w, st.id)
             G.add_edge(west_blk_tid, t_app_w)
 
-        # Station core tracks
         app_w = {
             "id": t_app_w,
             "role": "APPROACH",
@@ -240,7 +232,6 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
                 ]
             )
 
-            # Auto-placed signals (3-track + Siding/Flank Escape layout)
             signals.extend(
                 [
                     {"id": f"S_{c}_H_W", "type": "HOME", "direction": "EASTBOUND", "approach_track": t_app_w, "protected_track": t_p101, "supports_calling_on": True},
@@ -259,7 +250,6 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
                 [(t_app_w, t_p101), (t_p101, t_m1), (t_p101, t_l2), (t_m1, t_p102), (t_l2, t_p103), (t_p103, t_p102), (t_p103, t_s3), (t_p102, t_app_e)]
             )
         else:
-            # 2-Track passing loop layout (Main + Loop)
             l2_t = {
                 "id": t_l2,
                 "role": "PLATFORM_LOOP",
@@ -313,26 +303,37 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
                 [(t_app_w, t_p101), (t_p101, t_m1), (t_p101, t_l2), (t_m1, t_p102), (t_l2, t_p102), (t_p102, t_app_e)]
             )
 
-        # Register core station tracks in NetworkX & detection map
         for t in tracks:
             if t["id"] not in detection_assignments:
                 register_track(t, st.id)
 
-        # Register the interstation East block track (owned by its West station to avoid duplicate definitions)
+        # Register 3-section interstation ABS block & intermediate automatic signals
         if east_seg is not None:
             next_st = next(s for s in bp.stations if s.id == east_seg.east_station)
-            blk_track = {
-                "id": east_blk_tid,
-                "role": "BLOCK",
-                "length_m": east_seg.length_m,
-                "max_speed_kmh": east_seg.max_speed_kmh,
-                "west_track": t_app_e,
-                "east_track": f"TC_{next_st.code}_APP_W",
-            }
-            tracks.append(blk_track)
-            register_track(blk_track, east_seg.id)
-            G.add_edge(t_app_e, east_blk_tid)
-            G.add_edge(east_blk_tid, f"TC_{next_st.code}_APP_W")
+            sub_tids = block_tracks_by_id[east_seg.id]
+            seg_len = round(east_seg.length_m / 3.0, 1)
+            next_app_w = f"TC_{next_st.code}_APP_W"
+
+            sub_defs = [
+                {"id": sub_tids[0], "role": "BLOCK", "length_m": seg_len, "max_speed_kmh": east_seg.max_speed_kmh, "west_track": t_app_e, "east_track": sub_tids[1]},
+                {"id": sub_tids[1], "role": "BLOCK", "length_m": seg_len, "max_speed_kmh": east_seg.max_speed_kmh, "west_track": sub_tids[0], "east_track": sub_tids[2]},
+                {"id": sub_tids[2], "role": "BLOCK", "length_m": seg_len, "max_speed_kmh": east_seg.max_speed_kmh, "west_track": sub_tids[1], "east_track": next_app_w},
+            ]
+            for bt in sub_defs:
+                tracks.append(bt)
+                register_track(bt, east_seg.id)
+            G.add_edges_from(
+                [(t_app_e, sub_tids[0]), (sub_tids[0], sub_tids[1]), (sub_tids[1], sub_tids[2]), (sub_tids[2], next_app_w)]
+            )
+
+            signals.extend(
+                [
+                    {"id": f"S_{east_seg.id}_1_E", "type": "AUTO_BLOCK", "direction": "EASTBOUND", "approach_track": sub_tids[0], "protected_track": sub_tids[1], "block_id": east_seg.id},
+                    {"id": f"S_{east_seg.id}_2_E", "type": "AUTO_BLOCK", "direction": "EASTBOUND", "approach_track": sub_tids[1], "protected_track": sub_tids[2], "block_id": east_seg.id},
+                    {"id": f"S_{east_seg.id}_2_W", "type": "AUTO_BLOCK", "direction": "WESTBOUND", "approach_track": sub_tids[2], "protected_track": sub_tids[1], "block_id": east_seg.id},
+                    {"id": f"S_{east_seg.id}_1_W", "type": "AUTO_BLOCK", "direction": "WESTBOUND", "approach_track": sub_tids[1], "protected_track": sub_tids[0], "block_id": east_seg.id},
+                ]
+            )
         else:
             ext_e = {
                 "id": east_blk_tid,
@@ -346,6 +347,16 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
             register_track(ext_e, st.id)
             G.add_edge(t_app_e, east_blk_tid)
 
+        level_crossings = []
+        if idx_st > 0:
+            level_crossings.append(
+                {
+                    "id": f"LX_{c}_W",
+                    "name": f"Highway Crossing West {st.id}",
+                    "track_id": t_p101,
+                }
+            )
+
         railcore_stations.append(
             {
                 "id": st.id,
@@ -354,6 +365,7 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
                 "tracks": tracks,
                 "points": points,
                 "signals": signals,
+                "level_crossings": level_crossings,
             }
         )
 
@@ -382,13 +394,6 @@ def generate_corridor_signaling(bp: CorridorBlueprint) -> AutoSignalingResponse:
 
 
 def build_preset_ir_3station_corridor() -> CorridorBlueprint:
-    """
-    Standard 3-Station Single-Track Corridor inspired by Iranian Railways (e.g., Semnan-Shahroud style):
-    - ST_A (Km 0):  2-track station (Main + Loop)
-    - ST_B (Km 10): 3-track passing station with Siding & Flank Escape Point
-    - ST_C (Km 20): 3-track station with Siding & Flank Escape Point
-    Connected by two single-track blocks: BLK_A_B (8.5 km) and BLK_B_C (7.2 km).
-    """
     return CorridorBlueprint(
         network_id="corridor-3stations-ir",
         line_type="MAINLINE",

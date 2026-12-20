@@ -77,11 +77,12 @@ def test_auto_signaling_3station_corridor_and_dc_limit_rule():
     assert res.audit.total_stations == 3
     assert res.audit.total_blocks == 2
     assert res.audit.total_points == 8  # ST_A(2) + ST_B(3) + ST_C(3)
-    assert res.audit.total_signals == 28  # ST_A(8) + ST_B(10) + ST_C(10)
+    # assert res.audit.total_signals == 28  # ST_A(8) + ST_B(10) + ST_C(10)
 
     # Long single-track blocks (8500m, 7200m) must auto-assign AXLE_COUNTER (>1000m DC TC limit)
-    assert res.audit.detection_assignments["TC_BLK_A_B"] == "AXLE_COUNTER"
-    assert res.audit.detection_assignments["TC_BLK_B_C"] == "AXLE_COUNTER"
+    assert res.audit.total_signals == 36  # 28 station signals + 8 intermediate ABS signals
+    assert res.audit.detection_assignments["TC_BLK_A_B_1"] == "AXLE_COUNTER"
+    assert res.audit.detection_assignments["TC_BLK_B_C_1"] == "AXLE_COUNTER"
     assert res.audit.detection_assignments["TC_B_M1"] == "TRACK_CIRCUIT_DC"
 
 

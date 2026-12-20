@@ -1,6 +1,8 @@
 export type Direction = 'EASTBOUND' | 'WESTBOUND';
 export type PointPosition = 'NORMAL' | 'REVERSE' | 'OUT_OF_CORRESPONDENCE';
 export type SignalAspect = 'RED' | 'YELLOW' | 'DOUBLE_YELLOW' | 'GREEN' | 'CALLING_ON' | 'SHUNT_PROCEED';
+export type RouteIndicator = 'NONE' | 'STRAIGHT' | 'DIVERGE';
+export type GateState = 'OPEN' | 'CLOSED_LOCKED' | 'FAULT_OPEN';
 export type MovementClass = 'MAIN' | 'WARNING' | 'CALLING_ON' | 'SHUNT';
 export type TrackState = 'CLEAR' | 'OCCUPIED' | 'FAULT_OCCUPIED';
 
@@ -26,13 +28,19 @@ export interface PointConfig {
 
 export interface SignalConfig {
   id: string;
-  type: 'HOME' | 'EXIT' | 'SHUNT' | 'BLOCK_BOUNDARY' | 'BUFFER';
+  type: 'HOME' | 'EXIT' | 'SHUNT' | 'AUTO_BLOCK' | 'BLOCK_BOUNDARY' | 'BUFFER';
   direction: Direction;
   approach_track: string;
   protected_track: string;
   block_id?: string;
   supports_calling_on?: boolean;
   supports_shunt?: boolean;
+}
+
+export interface LevelCrossingConfig {
+  id: string;
+  name: string;
+  track_id: string;
 }
 
 export interface Station {
@@ -42,6 +50,7 @@ export interface Station {
   tracks: TrackSection[];
   points: PointConfig[];
   signals: SignalConfig[];
+  level_crossings?: LevelCrossingConfig[];
 }
 
 export interface InterstationBlock {
@@ -82,6 +91,7 @@ export interface ControlRoute {
     required_state: string;
     priority: number;
   }[];
+  level_crossings_closed?: string[];
   exit_block_id?: string;
   conflicting_routes: string[];
 }
@@ -104,6 +114,7 @@ export interface SignalSnapshot {
   type: string;
   direction: Direction;
   aspect: SignalAspect;
+  indicator: RouteIndicator;
   locked_red_by: string[];
 }
 
@@ -112,6 +123,23 @@ export interface BlockSnapshot {
   single_track: boolean;
   direction_lock: Direction | '';
   locked_by: string;
+}
+
+export interface LevelCrossingSnapshot {
+  id: string;
+  name: string;
+  track_id: string;
+  state: GateState;
+  locked_by: string[];
+  faulted: boolean;
+}
+
+export interface QueuedRoute {
+  queue_id: string;
+  entry_signal: string;
+  exit_signal: string;
+  movement_class: MovementClass;
+  queued_at: string;
 }
 
 export interface ActiveRouteSnapshot {
@@ -139,6 +167,7 @@ export interface TimetableStop {
   scheduled_arr_sec: number;
   scheduled_dep_sec: number;
   dwell_sec: number;
+  non_stop?: boolean;
   actual_arr_sec?: number;
   actual_dep_sec?: number;
   arrived: boolean;
@@ -165,6 +194,11 @@ export interface TrainRuntime {
   spad_active: boolean;
   atp_emergency_brake: boolean;
   spad_count: number;
+  next_signal_id: string;
+  next_signal_aspect: SignalAspect | string;
+  distance_to_sig_m: number;
+  permitted_speed_kmh: number;
+  target_speed_kmh: number;
 }
 
 export interface MareyPoint {
@@ -184,11 +218,14 @@ export interface SimulatorSnapshot {
   collision_count: number;
   derailment_count: number;
   interlocking: {
+    signaling_system: string;
     tracks: Record<string, TrackState>;
     points: Record<string, PointSnapshot>;
     signals: Record<string, SignalSnapshot>;
     blocks: Record<string, BlockSnapshot>;
+    level_crossings: Record<string, LevelCrossingSnapshot>;
     active_routes: ActiveRouteSnapshot[];
+    route_queue: QueuedRoute[];
     audit_log: AuditEvent[];
   };
   trains: TrainRuntime[];

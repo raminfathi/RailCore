@@ -7,12 +7,14 @@ import { MareyGraph } from './components/MareyGraph';
 import { ControlTableViewer } from './components/ControlTableViewer';
 import { TechnicianTerminal } from './components/TechnicianTerminal';
 import { AIAdvisorPanel } from './components/AIAdvisorPanel';
+import { CabDMIPanel } from './components/CabDMIPanel';
 
 export default function App() {
   const [network, setNetwork] = useState<Network | null>(null);
   const [controlTable, setControlTable] = useState<ControlTable | null>(null);
   const [simState, setSimState] = useState<SimulatorSnapshot | null>(null);
   const [aiResult, setAiResult] = useState<AIOptimizeResponse | null>(null);
+  const [selectedTrainId, setSelectedTrainId] = useState<string>('EXP-101');
   const [wsConnected, setWsConnected] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
 
@@ -52,7 +54,7 @@ export default function App() {
         try {
           setSimState(JSON.parse(evt.data) as SimulatorSnapshot);
         } catch {
-          // ignore malformed frames
+          // ignore
         }
       };
       ws.onclose = () => {
@@ -61,7 +63,6 @@ export default function App() {
       };
     };
     connect();
-
     return () => {
       alive = false;
       if (retryTimer) clearTimeout(retryTimer);
@@ -76,9 +77,7 @@ export default function App() {
       {toast && (
         <div
           className={`fixed bottom-4 right-4 z-50 max-w-md rounded-lg border px-4 py-2.5 text-xs font-mono shadow-2xl ${
-            toast.ok
-              ? 'border-emerald-500/60 bg-emerald-950/95 text-emerald-200'
-              : 'border-red-500/60 bg-red-950/95 text-red-200'
+            toast.ok ? 'border-emerald-500/60 bg-emerald-950/95 text-emerald-200' : 'border-red-500/60 bg-red-950/95 text-red-200'
           }`}
         >
           {toast.msg}
@@ -91,28 +90,26 @@ export default function App() {
           <p className="text-sm font-mono">Connecting to RailCore Vital IXL Server (port 8080)...</p>
         </div>
       ) : (
-        <main className="mx-auto flex max-w-[1600px] flex-col gap-3 p-3">
-          <MimicPanel network={network} state={simState} onCommandFeedback={handleCommandFeedback} />
-
-          {/* AI TMS & OR-Tools CP-SAT Delay Minimization Advisor */}
-          <AIAdvisorPanel
+        <main className="mx-auto flex max-w-[1640px] flex-col gap-3 p-3">
+          <MimicPanel
             network={network}
             state={simState}
-            aiResult={aiResult}
-            onResult={setAiResult}
-            onNotify={showToast}
+            selectedTrainId={selectedTrainId}
+            onSelectTrain={setSelectedTrainId}
+            onCommandFeedback={handleCommandFeedback}
           />
+
+          <AIAdvisorPanel network={network} state={simState} aiResult={aiResult} onResult={setAiResult} onNotify={showToast} />
 
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <MareyGraph network={network} state={simState} aiResult={aiResult} />
-            <TechnicianTerminal network={network} state={simState} onNotify={showToast} />
+            <div className="flex flex-col gap-3">
+              <CabDMIPanel state={simState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} />
+              <TechnicianTerminal network={network} state={simState} onNotify={showToast} />
+            </div>
           </div>
 
-          <ControlTableViewer
-            controlTable={controlTable}
-            state={simState}
-            onCommandFeedback={handleCommandFeedback}
-          />
+          <ControlTableViewer controlTable={controlTable} state={simState} onCommandFeedback={handleCommandFeedback} />
         </main>
       )}
     </div>
