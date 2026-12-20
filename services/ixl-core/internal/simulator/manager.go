@@ -244,3 +244,17 @@ func (s *Simulator) RemoveTrain(trainID string) error {
 	}
 	return nil
 }
+
+// CurrentConfigSnapshot returns a thread-safe copy of the active network and train schedule for persistence.
+func (s *Simulator) CurrentConfigSnapshot() (model.Network, []TrainConfig) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var netCopy model.Network
+	if s.Net != nil {
+		netCopy = *s.Net
+	}
+	trainsCopy := make([]TrainConfig, len(s.InitialTrains))
+	copy(trainsCopy, s.InitialTrains)
+	return netCopy, trainsCopy
+}

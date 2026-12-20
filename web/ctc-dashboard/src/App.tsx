@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutDashboard, Globe, TrainFront, Maximize2, Activity, Table2, Brain, History } from 'lucide-react';
-import { AIOptimizeResponse, api, IXL_WS_URL } from './api/client';
+import { LayoutDashboard, Globe, TrainFront, Maximize2, Activity, Table2, Brain, History, ShieldCheck } from 'lucide-react';
+import { AIOptimizeResponse, api, AuthRole, getStoredRole, IXL_WS_URL } from './api/client';
 import { CommandResult, ControlTable, Network, SimulatorSnapshot } from './types/railcore';
 import { useI18n } from './i18n/I18nContext';
 import { TopControlBar } from './components/TopControlBar';
@@ -14,12 +14,14 @@ import { NationalIranMap } from './components/NationalIranMap';
 import { StationTrainManager } from './components/StationTrainManager';
 import { AILabWorkspace } from './components/AILabWorkspace';
 import { ReplayBar } from './components/ReplayBar';
+import { AuditLogPanel } from './components/AuditLogPanel';
 
-type WorkspaceTab = 'OVERVIEW' | 'NATIONAL_MAP' | 'AI_LAB' | 'MANAGER' | 'MIMIC_FULL' | 'MAREY_FULL' | 'TABLE_FULL';
+type WorkspaceTab = 'OVERVIEW' | 'NATIONAL_MAP' | 'AI_LAB' | 'MANAGER' | 'MIMIC_FULL' | 'MAREY_FULL' | 'TABLE_FULL' | 'AUDIT_LOG';
 
 export default function App() {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('OVERVIEW');
+  const [operatorRole, setOperatorRole] = useState<AuthRole>(() => getStoredRole());
   const [network, setNetwork] = useState<Network | null>(null);
   const [controlTable, setControlTable] = useState<ControlTable | null>(null);
   const [simState, setSimState] = useState<SimulatorSnapshot | null>(null);
@@ -106,6 +108,12 @@ export default function App() {
     setActiveTab('OVERVIEW');
   };
 
+  const handleRoleChange = async (newRole: AuthRole) => {
+    const res = await api.switchRoleSession(newRole);
+    setOperatorRole(res.principal.role);
+    showToast(`${t('roleLabel')}: ${res.principal.role}`, true);
+  };
+
   const tabs: { id: WorkspaceTab; label: string; icon: React.ReactNode }[] = [
     { id: 'OVERVIEW', label: t('tabOverview'), icon: <LayoutDashboard className="h-3.5 w-3.5" /> },
     { id: 'NATIONAL_MAP', label: t('tabNational'), icon: <Globe className="h-3.5 w-3.5" /> },
@@ -114,11 +122,19 @@ export default function App() {
     { id: 'MIMIC_FULL', label: t('tabMimicFull'), icon: <Maximize2 className="h-3.5 w-3.5" /> },
     { id: 'MAREY_FULL', label: t('tabMareyFull'), icon: <Activity className="h-3.5 w-3.5" /> },
     { id: 'TABLE_FULL', label: t('tabTableFull'), icon: <Table2 className="h-3.5 w-3.5" /> },
+    { id: 'AUDIT_LOG', label: t('tabAuditLog'), icon: <ShieldCheck className="h-3.5 w-3.5" /> },
   ];
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <TopControlBar state={displayedState} wsConnected={wsConnected} networkId={network?.network_id ?? ''} />
+      <TopControlBar
+        state={displayedState}
+        wsConnected={wsConnected}
+        networkId={network?.network_id ?? ''}
+        role={operatorRole}
+        onRoleChange={handleRoleChange}
+        onNotify={showToast}
+      />
 
       <nav className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-slate-900/70 px-4 py-1.5">
         {tabs.map((tab) => (
@@ -200,6 +216,7 @@ export default function App() {
           {activeTab === 'TABLE_FULL' && (
             <ControlTableViewer controlTable={controlTable} state={displayedState} onCommandFeedback={handleCommandFeedback} />
           )}
+          {activeTab === 'AUDIT_LOG' && <AuditLogPanel onNotify={showToast} />}
           {activeTab === 'OVERVIEW' && (
             <>
               <MimicPanel network={network} state={displayedState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
