@@ -3,6 +3,7 @@ import { CommandResult, ControlTable, MovementClass, Network, PointPosition, Sim
 const HOST = window.location.hostname || '127.0.0.1';
 export const IXL_HTTP_BASE = `http://${HOST}:8080/api/v1`;
 export const IXL_WS_URL = `ws://${HOST}:8080/ws`;
+export const AI_TMS_HTTP_BASE = `http://${HOST}:8000/api/v1`;
 
 async function postJSON<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${IXL_HTTP_BASE}${path}`, {
@@ -14,20 +15,15 @@ async function postJSON<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
-  getNetwork: async (): Promise<Network> => {
-    const res = await fetch(`${IXL_HTTP_BASE}/network`);
-    return res.json();
-  },
-  getControlTable: async (): Promise<ControlTable> => {
-    const res = await fetch(`${IXL_HTTP_BASE}/control-table`);
-    return res.json();
-  },
-  getState: async (): Promise<SimulatorSnapshot> => {
-    const res = await fetch(`${IXL_HTTP_BASE}/state`);
-    return res.json();
-  },
+  getNetwork: async (): Promise<Network> => (await fetch(`${IXL_HTTP_BASE}/network`)).json(),
+  getControlTable: async (): Promise<ControlTable> => (await fetch(`${IXL_HTTP_BASE}/control-table`)).json(),
+  getState: async (): Promise<SimulatorSnapshot> => (await fetch(`${IXL_HTTP_BASE}/state`)).json(),
   callRoute: (entry_signal: string, exit_signal: string, movement_class: MovementClass = 'MAIN') =>
     postJSON<CommandResult>('/routes/call', { entry_signal, exit_signal, movement_class }),
+  queueRoute: (entry_signal: string, exit_signal: string, movement_class: MovementClass = 'MAIN') =>
+    postJSON<CommandResult>('/routes/queue', { entry_signal, exit_signal, movement_class }),
+  cancelQueuedRoute: async (queueId: string) =>
+    (await fetch(`${IXL_HTTP_BASE}/routes/queue/${encodeURIComponent(queueId)}`, { method: 'DELETE' })).json(),
   cancelRoute: (routeId: string) =>
     postJSON<CommandResult>(`/routes/${encodeURIComponent(routeId)}/cancel`, {}),
   throwPoint: (pointId: string, position: PointPosition) =>
@@ -38,17 +34,15 @@ export const api = {
     ars_enabled?: boolean;
     step_sec?: number;
   }) => postJSON<SimulatorSnapshot>('/sim/control', payload),
-  injectTrackFault: (track_id: string, faulted: boolean) =>
-    postJSON('/faults/track', { track_id, faulted }),
-  injectPointFault: (point_id: string, faulted: boolean) =>
-    postJSON('/faults/point', { point_id, faulted }),
-  injectDelay: (train_id: string, delay_sec: number) =>
-    postJSON('/faults/delay', { train_id, delay_sec }),
-  injectSPAD: (train_id: string) =>
-    postJSON('/faults/spad', { train_id }),
+  setSignalingMode: (signaling_system: 'THREE_ASPECT' | 'FOUR_ASPECT') =>
+    postJSON('/sim/signaling-mode', { signaling_system }),
+  injectTrackFault: (track_id: string, faulted: boolean) => postJSON('/faults/track', { track_id, faulted }),
+  injectPointFault: (point_id: string, faulted: boolean) => postJSON('/faults/point', { point_id, faulted }),
+  injectLevelCrossingFault: (level_crossing_id: string, faulted: boolean) =>
+    postJSON('/faults/level-crossing', { level_crossing_id, faulted }),
+  injectDelay: (train_id: string, delay_sec: number) => postJSON('/faults/delay', { train_id, delay_sec }),
+  injectSPAD: (train_id: string) => postJSON('/faults/spad', { train_id }),
 };
-
-export const AI_TMS_HTTP_BASE = `http://${HOST}:8000/api/v1`;
 
 export interface AIOptimizeResponse {
   solver_status: string;
@@ -89,23 +83,13 @@ export interface AIOptimizeResponse {
     hold_until_sec: number;
     trajectory: { time_sec: number; km_position: number; station_id: string }[];
   }[];
-  recommendations: {
-    train_id: string;
-    action: string;
-    reason: string;
-  }[];
-  ixl_overrides: {
-    train_id: string;
-    platform_by_station: Record<string, string>;
-    hold_until_sec: number;
-  }[];
+  recommendations: { train_id: string; action: string; reason: string }[];
+  ixl_overrides: { train_id: string; platform_by_station: Record<string, string>; hold_until_sec: number }[];
 }
 
 export const aiApi = {
-  runDemoDisruption: async (): Promise<AIOptimizeResponse> => {
-    const res = await fetch(`${AI_TMS_HTTP_BASE}/tms/demo-disruption`);
-    return res.json();
-  },
+  runDemoDisruption: async (): Promise<AIOptimizeResponse> =>
+    (await fetch(`${AI_TMS_HTTP_BASE}/tms/demo-disruption`)).json(),
   optimizeLive: async (network: Network, state: SimulatorSnapshot): Promise<AIOptimizeResponse> => {
     const payload = {
       sim_time_sec: state.sim_time_sec,
@@ -117,15 +101,16 @@ export const aiApi = {
         platform_tracks: s.tracks.filter((t) => t.role.includes('PLATFORM')).map((t) => t.id),
       })),
       blocks: network.interstation_blocks.map((b) => {
-        const blkTrack = network.stations
+        const subTracks = network.stations
           .flatMap((s) => s.tracks)
-          .find((t) => t.id === b.track_sections[0]);
+          .filter((t) => b.track_sections.includes(t.id));
+        const totalLen = subTracks.reduce((acc, t) => acc + t.length_m, 0) || 8000;
         return {
           id: b.id,
           west_station: b.west_station,
           east_station: b.east_station,
-          length_m: blkTrack?.length_m ?? 8000,
-          max_speed_kmh: blkTrack?.max_speed_kmh ?? 120,
+          length_m: totalLen,
+          max_speed_kmh: subTracks[0]?.max_speed_kmh ?? 120,
           single_track: b.single_track,
         };
       }),
