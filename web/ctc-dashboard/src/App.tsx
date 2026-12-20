@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutDashboard, Globe, TrainFront, Maximize2, Activity, Table2 } from 'lucide-react';
+import { LayoutDashboard, Globe, TrainFront, Maximize2, Activity, Table2, Brain } from 'lucide-react';
 import { AIOptimizeResponse, api, IXL_WS_URL } from './api/client';
 import { CommandResult, ControlTable, Network, SimulatorSnapshot } from './types/railcore';
 import { TopControlBar } from './components/TopControlBar';
@@ -11,8 +11,9 @@ import { AIAdvisorPanel } from './components/AIAdvisorPanel';
 import { CabDMIPanel } from './components/CabDMIPanel';
 import { NationalIranMap } from './components/NationalIranMap';
 import { StationTrainManager } from './components/StationTrainManager';
+import { AILabWorkspace } from './components/AILabWorkspace';
 
-type WorkspaceTab = 'OVERVIEW' | 'NATIONAL_MAP' | 'MANAGER' | 'MIMIC_FULL' | 'MAREY_FULL' | 'TABLE_FULL';
+type WorkspaceTab = 'OVERVIEW' | 'NATIONAL_MAP' | 'AI_LAB' | 'MANAGER' | 'MIMIC_FULL' | 'MAREY_FULL' | 'TABLE_FULL';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('OVERVIEW');
@@ -46,7 +47,6 @@ export default function App() {
     loadStaticTopology();
   }, [loadStaticTopology]);
 
-  // Auto-reconnecting live WebSocket stream + instant sync on network hot-reload!
   useEffect(() => {
     let ws: WebSocket | null = null;
     let retryTimer: number | null = null;
@@ -95,6 +95,7 @@ export default function App() {
   const tabs: { id: WorkspaceTab; label: string; icon: React.ReactNode }[] = [
     { id: 'OVERVIEW', label: 'OCC Overview', icon: <LayoutDashboard className="h-3.5 w-3.5" /> },
     { id: 'NATIONAL_MAP', label: 'Iran National Map', icon: <Globe className="h-3.5 w-3.5" /> },
+    { id: 'AI_LAB', label: 'AI & Safe-RL Lab', icon: <Brain className="h-3.5 w-3.5" /> },
     { id: 'MANAGER', label: 'Stations & Fleet', icon: <TrainFront className="h-3.5 w-3.5" /> },
     { id: 'MIMIC_FULL', label: 'Mimic Fullscreen', icon: <Maximize2 className="h-3.5 w-3.5" /> },
     { id: 'MAREY_FULL', label: 'Marey & Timetable', icon: <Activity className="h-3.5 w-3.5" /> },
@@ -105,7 +106,6 @@ export default function App() {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <TopControlBar state={simState} wsConnected={wsConnected} networkId={network?.network_id ?? ''} />
 
-      {/* Multi-Screen Workspace Navigation Bar */}
       <nav className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 bg-slate-900/70 px-4 py-1.5">
         {tabs.map((t) => (
           <button
@@ -113,7 +113,9 @@ export default function App() {
             onClick={() => setActiveTab(t.id)}
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               activeTab === t.id
-                ? 'bg-cyan-600 text-white shadow'
+                ? t.id === 'AI_LAB'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'bg-cyan-600 text-white shadow'
                 : 'text-slate-400 hover:bg-slate-800 hover:text-white'
             }`}
           >
@@ -141,31 +143,18 @@ export default function App() {
       ) : (
         <main className="mx-auto flex max-w-[1720px] flex-col gap-3 p-3">
           {activeTab === 'NATIONAL_MAP' && (
-            <NationalIranMap
-              activeNetworkId={network.network_id}
-              onCorridorLoaded={handleCorridorLoaded}
-              onNotify={showToast}
-            />
+            <NationalIranMap activeNetworkId={network.network_id} onCorridorLoaded={handleCorridorLoaded} onNotify={showToast} />
           )}
 
+          {activeTab === 'AI_LAB' && <AILabWorkspace network={network} onNotify={showToast} />}
+
           {activeTab === 'MANAGER' && (
-            <StationTrainManager
-              network={network}
-              state={simState}
-              onCorridorLoaded={handleCorridorLoaded}
-              onNotify={showToast}
-            />
+            <StationTrainManager network={network} state={simState} onCorridorLoaded={handleCorridorLoaded} onNotify={showToast} />
           )}
 
           {activeTab === 'MIMIC_FULL' && (
             <div className="flex flex-col gap-3">
-              <MimicPanel
-                network={network}
-                state={simState}
-                selectedTrainId={selectedTrainId}
-                onSelectTrain={setSelectedTrainId}
-                onCommandFeedback={handleCommandFeedback}
-              />
+              <MimicPanel network={network} state={simState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
               <CabDMIPanel state={simState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} />
             </div>
           )}
@@ -183,13 +172,7 @@ export default function App() {
 
           {activeTab === 'OVERVIEW' && (
             <>
-              <MimicPanel
-                network={network}
-                state={simState}
-                selectedTrainId={selectedTrainId}
-                onSelectTrain={setSelectedTrainId}
-                onCommandFeedback={handleCommandFeedback}
-              />
+              <MimicPanel network={network} state={simState} selectedTrainId={selectedTrainId} onSelectTrain={setSelectedTrainId} onCommandFeedback={handleCommandFeedback} />
               <AIAdvisorPanel network={network} state={simState} aiResult={aiResult} onResult={setAiResult} onNotify={showToast} />
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 <MareyGraph network={network} state={simState} aiResult={aiResult} />
