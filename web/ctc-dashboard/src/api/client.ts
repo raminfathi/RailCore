@@ -1,23 +1,49 @@
 import { CommandResult, ControlTable, Direction, MovementClass, Network, PointPosition, SimulatorSnapshot } from '../types/railcore';
 
 const HOST = window.location.hostname || '127.0.0.1';
-export const IXL_HTTP_BASE = `http://${HOST}:8080/api/v1`;
-export const IXL_WS_URL = `ws://${HOST}:8080/ws`;
-export const AI_TMS_HTTP_BASE = `http://${HOST}:8000/api/v1`;
+const HTTP_PROTO = window.location.protocol === 'https:' ? 'https:' : 'http:';
+const WS_PROTO = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const USE_RELATIVE_API = import.meta.env.VITE_USE_RELATIVE_API === 'true';
+
+export const IXL_HTTP_BASE =
+  import.meta.env.VITE_IXL_HTTP_BASE ||
+  (USE_RELATIVE_API ? '/api/v1' : `${HTTP_PROTO}//${HOST}:8080/api/v1`);
+
+export const IXL_WS_URL =
+  import.meta.env.VITE_IXL_WS_URL ||
+  (USE_RELATIVE_API ? `${WS_PROTO}//${window.location.host}/ws` : `${WS_PROTO}//${HOST}:8080/ws`);
+
+export const AI_TMS_HTTP_BASE =
+  import.meta.env.VITE_AI_TMS_HTTP_BASE ||
+  (USE_RELATIVE_API ? '/api/v1' : `${HTTP_PROTO}//${HOST}:8000/api/v1`);
+
+export async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const errBody = await res.json();
+      detail = errBody?.detail || errBody?.error || errBody?.message || detail;
+    } catch {
+      // keep statusText if body is not JSON
+    }
+    throw new Error(`HTTP ${res.status}: ${detail}`);
+  }
+  return (await res.json()) as T;
+}
 
 async function postJSON<T>(base: string, path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${base}${path}`, {
+  return fetchJSON<T>(`${base}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  return (await res.json()) as T;
 }
 
 export const api = {
-  getNetwork: async (): Promise<Network> => (await fetch(`${IXL_HTTP_BASE}/network`)).json(),
-  getControlTable: async (): Promise<ControlTable> => (await fetch(`${IXL_HTTP_BASE}/control-table`)).json(),
-  getState: async (): Promise<SimulatorSnapshot> => (await fetch(`${IXL_HTTP_BASE}/state`)).json(),
+  getNetwork: (): Promise<Network> => fetchJSON<Network>(`${IXL_HTTP_BASE}/network`),
+  getControlTable: (): Promise<ControlTable> => fetchJSON<ControlTable>(`${IXL_HTTP_BASE}/control-table`),
+  getState: (): Promise<SimulatorSnapshot> => fetchJSON<SimulatorSnapshot>(`${IXL_HTTP_BASE}/state`),
   controlTableCsvUrl: `${IXL_HTTP_BASE}/control-table/export.csv`,
   railmlXmlUrl: `${AI_TMS_HTTP_BASE}/export/railml`,
 
@@ -25,8 +51,8 @@ export const api = {
     postJSON<CommandResult>(IXL_HTTP_BASE, '/routes/call', { entry_signal, exit_signal, movement_class }),
   queueRoute: (entry_signal: string, exit_signal: string, movement_class: MovementClass = 'MAIN') =>
     postJSON<CommandResult>(IXL_HTTP_BASE, '/routes/queue', { entry_signal, exit_signal, movement_class }),
-  cancelQueuedRoute: async (queueId: string) =>
-    (await fetch(`${IXL_HTTP_BASE}/routes/queue/${encodeURIComponent(queueId)}`, { method: 'DELETE' })).json(),
+  cancelQueuedRoute: (queueId: string) =>
+    fetchJSON(`${IXL_HTTP_BASE}/routes/queue/${encodeURIComponent(queueId)}`, { method: 'DELETE' }),
   cancelRoute: (routeId: string) =>
     postJSON<CommandResult>(IXL_HTTP_BASE, `/routes/${encodeURIComponent(routeId)}/cancel`, {}),
   throwPoint: (pointId: string, position: PointPosition) =>
@@ -49,8 +75,8 @@ export const api = {
     id: string; name: string; train_type: 'PASSENGER' | 'FREIGHT'; direction: Direction;
     max_speed_kmh: number; length_m: number; spawn_time_sec: number;
   }) => postJSON(IXL_HTTP_BASE, '/trains', cfg),
-  removeTrain: async (trainId: string) =>
-    (await fetch(`${IXL_HTTP_BASE}/trains/${encodeURIComponent(trainId)}`, { method: 'DELETE' })).json(),
+  removeTrain: (trainId: string) =>
+    fetchJSON(`${IXL_HTTP_BASE}/trains/${encodeURIComponent(trainId)}`, { method: 'DELETE' }),
 };
 
 export interface NationalCorridor {
@@ -99,14 +125,14 @@ export interface AIOptimizeResponse {
 }
 
 export const aiApi = {
-  getNationalNetwork: async (): Promise<{ country: string; operator: string; corridors: NationalCorridor[] }> =>
-    (await fetch(`${AI_TMS_HTTP_BASE}/national/network`)).json(),
-  generateNationalCorridor: async (corridorId: string): Promise<{ railcore_network: Network; audit: Record<string, unknown> }> =>
-    (await fetch(`${AI_TMS_HTTP_BASE}/national/corridors/${encodeURIComponent(corridorId)}/generate`)).json(),
+  getNationalNetwork: (): Promise<{ country: string; operator: string; corridors: NationalCorridor[] }> =>
+    fetchJSON(`${AI_TMS_HTTP_BASE}/national/network`),
+  generateNationalCorridor: (corridorId: string): Promise<{ railcore_network: Network; audit: Record<string, unknown> }> =>
+    fetchJSON(`${AI_TMS_HTTP_BASE}/national/corridors/${encodeURIComponent(corridorId)}/generate`),
   generateCustomCorridor: (blueprint: unknown) =>
     postJSON<{ railcore_network: Network; audit: Record<string, unknown> }>(AI_TMS_HTTP_BASE, '/signaling/generate', blueprint),
-  runDemoDisruption: async (): Promise<AIOptimizeResponse> =>
-    (await fetch(`${AI_TMS_HTTP_BASE}/tms/demo-disruption`)).json(),
+  runDemoDisruption: (): Promise<AIOptimizeResponse> =>
+    fetchJSON(`${AI_TMS_HTTP_BASE}/tms/demo-disruption`),
   optimizeLive: async (network: Network, state: SimulatorSnapshot): Promise<AIOptimizeResponse> => {
     const payload = {
       sim_time_sec: state.sim_time_sec,

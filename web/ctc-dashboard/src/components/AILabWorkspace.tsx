@@ -8,6 +8,7 @@ import {
   ThreeWayBenchmarkResponse,
 } from '../api/aiLabClient';
 import { Network } from '../types/railcore';
+import { useI18n } from '../i18n/I18nContext';
 
 interface Props {
   network: Network;
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
+  const { t } = useI18n();
   // 1. Safe-RL 3-Way Benchmark State
   const [episodes, setEpisodes] = useState(120);
   const [rlLoading, setRlLoading] = useState(false);
@@ -41,7 +43,7 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
       setRlData(res);
       onNotify(`Safe-RL trained (${episodes} eps) in ${res.training_time_ms}ms — 0 safety violations!`, true);
     } catch {
-      onNotify('Start Python AI-TMS (port 8000) to run Safe-RL Lab', false);
+      onNotify(t('labErrAiTms'), false);
     } finally {
       setRlLoading(false);
     }
@@ -59,7 +61,7 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
       });
       setEcoData(res);
     } catch {
-      onNotify('Cannot reach Python AI-TMS (port 8000)', false);
+      onNotify(t('labErrAiTms'), false);
     }
   };
 
@@ -68,7 +70,7 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
       const res = await aiLabApi.getPointDiagnostics(pid, cond);
       setPtData(res);
     } catch {
-      onNotify('Cannot reach Python AI-TMS (port 8000)', false);
+      onNotify(t('labErrAiTms'), false);
     }
   };
 
@@ -193,10 +195,10 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
             <Brain className="h-5 w-5 text-indigo-400" />
             <div>
               <h2 className="text-sm font-bold uppercase tracking-wider text-white">
-                Safe-RL Policy Gradient vs. OR-Tools CP-SAT vs. FIFO Benchmark
+                {t('labRlTitle')}
               </h2>
               <p className="text-xs text-slate-400">
-                Vital Action-Masked Reinforcement Learning trained live on randomized single-track corridor disruptions
+                {t('labRlSubtitle')}
               </p>
             </div>
           </div>
@@ -207,9 +209,9 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               onChange={(e) => setEpisodes(Number(e.target.value))}
               className="rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-xs text-indigo-300"
             >
-              <option value={80}>80 Episodes</option>
-              <option value={120}>120 Episodes</option>
-              <option value={200}>200 Episodes</option>
+              <option value={80}>80 {t('labEpisodes')}</option>
+              <option value={120}>120 {t('labEpisodes')}</option>
+              <option value={200}>200 {t('labEpisodes')}</option>
             </select>
             <button
               disabled={rlLoading}
@@ -217,29 +219,28 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5" />
-              {rlLoading ? 'Training Safe-RL & Running 15x Monte Carlo...' : 'Train Safe-RL & Run 3-Way Showdown'}
+              {rlLoading ? t('labTrainingBtn') : t('labTrainBtn')}
             </button>
           </div>
         </div>
 
         {!rlData ? (
           <div className="rounded-lg border border-dashed border-slate-700 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
-            Click <strong className="text-indigo-300">Train Safe-RL & Run 3-Way Showdown</strong> to train the Safety-Shielded
-            RL agent live and compare <strong>FIFO vs. OR-Tools CP-SAT vs. Safe-RL</strong> across 15 Monte Carlo disruptions.
+            {t('labEmptyHint')}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             {/* 3-Way Comparison Table */}
             <div className="xl:col-span-2 flex flex-col gap-3">
               <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
-                <table className="w-full text-left font-mono text-xs">
+                <table className="w-full text-start font-mono text-xs">
                   <thead className="bg-slate-900 text-slate-400">
                     <tr>
-                      <th className="px-3 py-2">Dispatching Method</th>
-                      <th className="px-3 py-2">Weighted Delay</th>
-                      <th className="px-3 py-2">vs. FIFO</th>
-                      <th className="px-3 py-2">Inference / Solve</th>
-                      <th className="px-3 py-2">Vital Collisions</th>
+                      <th className="px-3 py-2">{t('labColMethod')}</th>
+                      <th className="px-3 py-2">{t('labColWeightedDelay')}</th>
+                      <th className="px-3 py-2">{t('labColVsFifo')}</th>
+                      <th className="px-3 py-2">{t('labColSolveTime')}</th>
+                      <th className="px-3 py-2">{t('labColCollisions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
@@ -248,7 +249,7 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
                         <td className="px-3 py-2 font-bold text-white">{row.method}</td>
                         <td className="px-3 py-2 text-amber-300">{row.weighted_delay}</td>
                         <td className="px-3 py-2 font-bold text-emerald-400">
-                          {row.reduction_vs_fifo_pct > 0 ? `-${row.reduction_vs_fifo_pct}%` : 'Baseline'}
+                          {row.reduction_vs_fifo_pct > 0 ? `-${row.reduction_vs_fifo_pct}%` : t('labBaseline')}
                         </td>
                         <td className="px-3 py-2 text-cyan-300">{row.solve_time_ms} ms</td>
                         <td className="px-3 py-2">
@@ -265,23 +266,23 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               {/* Monte Carlo Stress Test Banner */}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 font-mono text-xs">
                 <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
-                  <div className="text-[10px] text-slate-400">MC ({rlData.monte_carlo.episodes}x) FIFO Mean</div>
+                  <div className="text-[10px] text-slate-400">MC ({rlData.monte_carlo.episodes}x) {t('labMcFifo')}</div>
                   <div className="font-bold text-red-400">{rlData.monte_carlo.fifo_mean_weighted_delay}</div>
                 </div>
                 <div className="rounded-lg border border-indigo-500/30 bg-indigo-950/30 p-2.5">
-                  <div className="text-[10px] text-indigo-300">MC Safe-RL Mean</div>
+                  <div className="text-[10px] text-indigo-300">{t('labMcRl')}</div>
                   <div className="font-bold text-emerald-400">
                     {rlData.monte_carlo.rl_mean_weighted_delay} (-{rlData.monte_carlo.rl_vs_fifo_gain_pct}%)
                   </div>
                 </div>
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/30 p-2.5">
-                  <div className="text-[10px] text-emerald-300">MC CP-SAT Optimal</div>
+                  <div className="text-[10px] text-emerald-300">{t('labMcCpsat')}</div>
                   <div className="font-bold text-emerald-300">
                     {rlData.monte_carlo.cpsat_mean_weighted_delay} (-{rlData.monte_carlo.cpsat_vs_fifo_gain_pct}%)
                   </div>
                 </div>
                 <div className="rounded-lg border border-cyan-500/30 bg-cyan-950/30 p-2.5">
-                  <div className="text-[10px] text-cyan-300">Speedup (RL vs CP-SAT)</div>
+                  <div className="text-[10px] text-cyan-300">{t('labMcSpeedup')}</div>
                   <div className="font-bold text-cyan-200">
                     {rlData.monte_carlo.rl_mean_inference_ms}ms vs {rlData.monte_carlo.cpsat_mean_solve_ms}ms
                   </div>
@@ -292,7 +293,7 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
             {/* Learning Curve + Learned Policy Weights */}
             <div className="flex flex-col gap-2">
               <div className="text-[11px] font-bold uppercase text-emerald-300">
-                Safe-RL Learning Curve ({rlData.training_time_ms} ms)
+                {t('labLearningCurve')} ({rlData.training_time_ms} ms)
               </div>
               {renderLearningCurve()}
               <div className="grid grid-cols-2 gap-1 font-mono text-[10px]">
@@ -317,35 +318,35 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               <Leaf className="h-5 w-5 text-emerald-400" />
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-wider text-white">
-                  ATO Green-Wave Eco-Driving & Coasting Vector
+                  {t('labEcoTitle')}
                 </h2>
-                <p className="text-[11px] text-slate-400">Davis Resistance Physics + Optimal Traction Cut-Off (IUST Ch. 7.5)</p>
+                <p className="text-[11px] text-slate-400">{t('labEcoSubtitle')}</p>
               </div>
             </div>
             <button onClick={runEco} className="rounded bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-500">
-              Optimize
+              {t('labEcoOptimize')}
             </button>
           </div>
 
           <div className="mb-3 grid grid-cols-3 gap-2 font-mono text-[11px] sm:grid-cols-5">
             <label className="rounded border border-slate-800 bg-slate-950 p-1.5">
-              <span className="text-[9px] text-slate-400">Mass (t)</span>
+              <span className="text-[9px] text-slate-400">{t('labMass')}</span>
               <input type="number" value={massTons} onChange={(e) => setMassTons(Number(e.target.value))} className="w-full bg-transparent font-bold text-white focus:outline-none" />
             </label>
             <label className="rounded border border-slate-800 bg-slate-950 p-1.5">
-              <span className="text-[9px] text-slate-400">Block (m)</span>
+              <span className="text-[9px] text-slate-400">{t('labBlock')}</span>
               <input type="number" value={distM} onChange={(e) => setDistM(Number(e.target.value))} className="w-full bg-transparent font-bold text-white focus:outline-none" />
             </label>
             <label className="rounded border border-slate-800 bg-slate-950 p-1.5">
-              <span className="text-[9px] text-slate-400">Vmax km/h</span>
+              <span className="text-[9px] text-slate-400">{t('labVmax')}</span>
               <input type="number" value={maxSpeed} onChange={(e) => setMaxSpeed(Number(e.target.value))} className="w-full bg-transparent font-bold text-white focus:outline-none" />
             </label>
             <label className="rounded border border-slate-800 bg-slate-950 p-1.5">
-              <span className="text-[9px] text-slate-400">Grade (‰)</span>
+              <span className="text-[9px] text-slate-400">{t('labGrade')}</span>
               <input type="number" value={gradient} onChange={(e) => setGradient(Number(e.target.value))} className="w-full bg-transparent font-bold text-white focus:outline-none" />
             </label>
             <label className="rounded border border-slate-800 bg-slate-950 p-1.5">
-              <span className="text-[9px] text-slate-400">Slack (s)</span>
+              <span className="text-[9px] text-slate-400">{t('labSlack')}</span>
               <input type="number" value={slackSec} onChange={(e) => setSlackSec(Number(e.target.value))} className="w-full bg-transparent font-bold text-amber-300 focus:outline-none" />
             </label>
           </div>
@@ -355,18 +356,18 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               {renderEcoChart()}
               <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono text-xs">
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
-                  <div className="text-[10px] text-slate-400">Traction Energy</div>
+                  <div className="text-[10px] text-slate-400">{t('labTractionEnergy')}</div>
                   <div className="font-bold text-white">
                     <span className="text-red-400 line-through">{ecoData.baseline_energy_kwh}</span> →{' '}
                     <span className="text-emerald-400">{ecoData.eco_energy_kwh} kWh</span>
                   </div>
                 </div>
                 <div className="rounded border border-emerald-500/30 bg-emerald-950/30 p-2">
-                  <div className="text-[10px] text-emerald-300 flex items-center gap-1"><Zap className="h-3 w-3" /> Saved</div>
+                  <div className="text-[10px] text-emerald-300 flex items-center gap-1"><Zap className="h-3 w-3" /> {t('labSaved')}</div>
                   <div className="font-bold text-emerald-400">-{ecoData.energy_saved_pct}% ({ecoData.energy_saved_kwh} kWh)</div>
                 </div>
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
-                  <div className="text-[10px] text-slate-400">CO₂ Avoided</div>
+                  <div className="text-[10px] text-slate-400">{t('labCo2Avoided')}</div>
                   <div className="font-bold text-cyan-300">{ecoData.co2_saved_kg} kg</div>
                 </div>
               </div>
@@ -384,9 +385,9 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               <Activity className="h-5 w-5 text-amber-400" />
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-wider text-white">
-                  Point Machine Predictive Maintenance AI (IUST Fig. 4-3)
+                  {t('labPtTitle')}
                 </h2>
-                <p className="text-[11px] text-slate-400">3-Phase 380V Motor Current Signature Anomaly & RUL Detector</p>
+                <p className="text-[11px] text-slate-400">{t('labPtSubtitle')}</p>
               </div>
             </div>
 
@@ -423,22 +424,22 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               {renderOscilloscope()}
               <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono text-xs">
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
-                  <div className="text-[10px] text-slate-400">AI Health Score</div>
+                  <div className="text-[10px] text-slate-400">{t('labHealthScore')}</div>
                   <div className={`font-bold text-sm ${ptData.health_score >= 80 ? 'text-emerald-400' : ptData.health_score >= 45 ? 'text-amber-400' : 'text-red-400'}`}>
                     {ptData.health_score} / 100
                   </div>
                 </div>
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
-                  <div className="text-[10px] text-slate-400">Anomaly Z-Score</div>
+                  <div className="text-[10px] text-slate-400">{t('labAnomalyZ')}</div>
                   <div className="font-bold text-cyan-300">{ptData.anomaly_z_score} σ</div>
                 </div>
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
-                  <div className="text-[10px] text-slate-400">Est. RUL (Throws)</div>
+                  <div className="text-[10px] text-slate-400">{t('labRulThrows')}</div>
                   <div className="font-bold text-white">{ptData.remaining_useful_throws}</div>
                 </div>
               </div>
               <div className="mt-2 rounded border border-amber-500/25 bg-amber-950/25 px-2.5 py-1.5 text-[11px]">
-                <div className="font-mono font-bold text-amber-300">Diagnosis: {ptData.predicted_condition}</div>
+                <div className="font-mono font-bold text-amber-300">{t('labDiagnosis')}: {ptData.predicted_condition}</div>
                 <div className="text-slate-300">{ptData.maintenance_action}</div>
               </div>
             </>

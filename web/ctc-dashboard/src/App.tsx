@@ -44,9 +44,9 @@ export default function App() {
       setSimState(st);
       lastNetVersion.current = st.network_version ?? 0;
     } catch {
-      showToast('Cannot connect to Go IXL Server on port 8080', false);
+      showToast(t('toastIxlError'), false);
     }
-  }, [showToast]);
+  }, [showToast, t]);
 
   useEffect(() => {
     loadStaticTopology();
@@ -91,7 +91,9 @@ export default function App() {
       : simState;
 
   const handleCommandFeedback = (res: CommandResult) => {
-    const label = res.accepted ? `ACCEPTED: ${res.message}` : `VITAL REJECTED [${res.code}]: ${res.message}`;
+    const label = res.accepted
+      ? `${t('toastAccepted')}: ${res.message}`
+      : `${t('toastRejected')} [${res.code}]: ${res.message}`;
     showToast(label, res.accepted);
   };
 
@@ -100,7 +102,7 @@ export default function App() {
     setReplayMode(false);
     setReplayFrame(null);
     await loadStaticTopology();
-    showToast(`Hot-Loaded '${networkId}' (${routeCount} Vital routes compiled!)`, true);
+    showToast(`${t('toastHotLoaded')} '${networkId}' (${routeCount} ${t('ctRoutes')})`, true);
     setActiveTab('OVERVIEW');
   };
 

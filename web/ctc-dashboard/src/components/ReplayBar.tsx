@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { History, Play, Pause, SkipBack, SkipForward, Download, Radio } from 'lucide-react';
-import { IXL_HTTP_BASE } from '../api/client';
+import { IXL_HTTP_BASE, fetchJSON } from '../api/client';
+import { useI18n } from '../i18n/I18nContext';
 import { SimulatorSnapshot } from '../types/railcore';
 
 interface FrameSummary {
@@ -25,18 +26,16 @@ interface Props {
 }
 
 export const ReplayBar: React.FC<Props> = ({ active, onFrameLoaded, onClose }) => {
+  const { t } = useI18n();
   const [status, setStatus] = useState<RecorderStatus | null>(null);
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
 
   const loadFrame = async (targetIdx: number) => {
     try {
-      const res = await fetch(`${IXL_HTTP_BASE}/recorder/frame/${targetIdx}`);
-      if (res.ok) {
-        const frame = (await res.json()) as SimulatorSnapshot;
-        setIdx(targetIdx);
-        onFrameLoaded(frame);
-      }
+      const frame = await fetchJSON<SimulatorSnapshot>(`${IXL_HTTP_BASE}/recorder/frame/${targetIdx}`);
+      setIdx(targetIdx);
+      onFrameLoaded(frame);
     } catch {
       // ignore
     }
@@ -48,9 +47,8 @@ export const ReplayBar: React.FC<Props> = ({ active, onFrameLoaded, onClose }) =
       onFrameLoaded(null);
       return;
     }
-    fetch(`${IXL_HTTP_BASE}/recorder/status`)
-      .then((r) => r.json())
-      .then((st: RecorderStatus) => {
+    fetchJSON<RecorderStatus>(`${IXL_HTTP_BASE}/recorder/status`)
+      .then((st) => {
         setStatus(st);
         const startIdx = Math.max(0, st.frame_count - 1);
         loadFrame(startIdx);
@@ -84,13 +82,13 @@ export const ReplayBar: React.FC<Props> = ({ active, onFrameLoaded, onClose }) =
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-950/50 px-4 py-2 text-xs">
       <div className="flex items-center gap-2 font-mono text-amber-200">
         <History className="h-4 w-4 text-amber-400" />
-        <strong>BLACK-BOX REPLAY MODE</strong>
+        <strong>{t('replayMode')}</strong>
         <span className="rounded bg-slate-950 px-2 py-0.5 text-amber-300">
-          Frame {idx + 1}/{status.frame_count} • T+{String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+          {t('replayFrame')} {idx + 1}/{status.frame_count} • T+{String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
         </span>
         {curSummary && curSummary.fault_count > 0 && (
           <span className="rounded bg-red-600/30 border border-red-500 px-1.5 py-0.5 text-[10px] text-red-200">
-            FAULTS: {curSummary.fault_count}
+            {t('replayFaults')}: {curSummary.fault_count}
           </span>
         )}
       </div>
@@ -105,7 +103,7 @@ export const ReplayBar: React.FC<Props> = ({ active, onFrameLoaded, onClose }) =
           className="rounded bg-amber-600 px-2.5 py-1 font-bold text-white hover:bg-amber-500 flex items-center gap-1"
         >
           {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          {playing ? 'Pause' : 'Play'}
+          {playing ? t('replayPause') : t('replayPlay')}
         </button>
         <button onClick={() => loadFrame(Math.min(status.frame_count - 1, idx + 1))} className="rounded bg-slate-800 p-1 hover:bg-slate-700">
           <SkipForward className="h-3.5 w-3.5" />
@@ -143,13 +141,13 @@ export const ReplayBar: React.FC<Props> = ({ active, onFrameLoaded, onClose }) =
           href={`${IXL_HTTP_BASE}/recorder/export.jsonl`}
           className="flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1 text-cyan-300 hover:bg-slate-700"
         >
-          <Download className="h-3.5 w-3.5" /> Export .jsonl
+          <Download className="h-3.5 w-3.5" /> {t('replayExport')}
         </a>
         <button
           onClick={onClose}
           className="flex items-center gap-1 rounded bg-emerald-600 px-3 py-1 font-bold text-white hover:bg-emerald-500"
         >
-          <Radio className="h-3.5 w-3.5" /> Return to Live
+          <Radio className="h-3.5 w-3.5" /> {t('replayReturnLive')}
         </button>
       </div>
     </div>
