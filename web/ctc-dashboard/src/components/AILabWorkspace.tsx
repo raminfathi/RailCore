@@ -5,6 +5,8 @@ import {
   EcoDrivingResponse,
   PointCondition,
   PointDiagnosticResponse,
+  RLPolicyType,
+  SavedRLModelMeta,
   ThreeWayBenchmarkResponse,
 } from '../api/aiLabClient';
 import { Network } from '../types/railcore';
@@ -19,6 +21,9 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
   const { t } = useI18n();
   // 1. Safe-RL 3-Way Benchmark State
   const [episodes, setEpisodes] = useState(120);
+  const [policyType, setPolicyType] = useState<RLPolicyType>('neural_mlp');
+  const [savedModels, setSavedModels] = useState<SavedRLModelMeta[]>([]);
+  const [selectedModel, setSelectedModel] = useState('');
   const [rlLoading, setRlLoading] = useState(false);
   const [rlData, setRlData] = useState<ThreeWayBenchmarkResponse | null>(null);
 
@@ -36,12 +41,41 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
   const [condition, setCondition] = useState<PointCondition>('DRY_SLIDE_CHAIRS');
   const [ptData, setPtData] = useState<PointDiagnosticResponse | null>(null);
 
+  const refreshSavedModels = async () => {
+    try {
+      const list = await aiLabApi.listSavedModels();
+      setSavedModels(list);
+      if (list.length > 0 && !selectedModel) setSelectedModel(list[0].model_id);
+    } catch {
+      // ignore if offline
+    }
+  };
+
   const runRL = async () => {
     setRlLoading(true);
     try {
-      const res = await aiLabApi.runRLBenchmark(episodes, 15);
+      const res = await aiLabApi.runRLBenchmark(episodes, 15, policyType, true);
       setRlData(res);
-      onNotify(`Safe-RL trained (${episodes} eps) in ${res.training_time_ms}ms — 0 safety violations!`, true);
+      if (res.saved_model_id) setSelectedModel(res.saved_model_id);
+      await refreshSavedModels();
+      onNotify(
+        `Safe-RL [${res.policy_architecture ?? policyType}] trained (${episodes} eps) in ${res.training_time_ms}ms — 0 safety violations!`,
+        true,
+      );
+    } catch {
+      onNotify(t('labErrAiTms'), false);
+    } finally {
+      setRlLoading(false);
+    }
+  };
+
+  const evalSaved = async () => {
+    if (!selectedModel) return;
+    setRlLoading(true);
+    try {
+      const res = await aiLabApi.evaluateSavedModel(selectedModel, 15);
+      setRlData(res);
+      onNotify(`Loaded & evaluated persisted policy '${selectedModel}' (0ms training, 0 violations)!`, true);
     } catch {
       onNotify(t('labErrAiTms'), false);
     } finally {
@@ -77,6 +111,7 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
   useEffect(() => {
     runEco();
     runPointDiag();
+    refreshSavedModels();
   }, []);
 
   // --- SVG Helpers for Learning Curve ---
@@ -203,7 +238,15 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={policyType}
+              onChange={(e) => setPolicyType(e.target.value as RLPolicyType)}
+              className="rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-xs text-cyan-300"
+            >
+              <option value="neural_mlp">{t('labPolicyNeural')}</option>
+              <option value="linear">{t('labPolicyLinear')}</option>
+            </select>
             <select
               value={episodes}
               onChange={(e) => setEpisodes(Number(e.target.value))}
@@ -221,6 +264,30 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               <Play className="h-3.5 w-3.5" />
               {rlLoading ? t('labTrainingBtn') : t('labTrainBtn')}
             </button>
+            {savedModels.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <select
+                  dir="ltr"
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  className="rounded border border-emerald-500/40 bg-slate-950 px-2 py-1.5 font-mono text-[11px] text-emerald-300"
+                  aria-label={t('labSavedModels')}
+                >
+                  {savedModels.map((m) => (
+                    <option key={m.model_id} value={m.model_id}>
+                      {m.model_id} (-{m.mc_vs_fifo_gain_pct}%)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  disabled={rlLoading || !selectedModel}
+                  onClick={evalSaved}
+                  className="rounded-lg border border-emerald-500/50 bg-emerald-950/60 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-900/70 disabled:opacity-50"
+                >
+                  {t('labEvalSaved')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

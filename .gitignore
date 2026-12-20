@@ -21,6 +21,7 @@ dist/
 *.sqlite
 *.log
 services/ixl-core/data/
+services/ai-tms/data/
 
 # IDE / OS
 .vscode/

@@ -202,6 +202,18 @@ export const dict = {
     saveScenarioBtn: 'Save Current',
     loadScenarioBtn: 'Load',
     noSavedScenarios: 'No saved scenarios yet. Save the active corridor above.',
+
+    // v3.0 ETCS Level 2 RBC, Neural Safe-RL & Double-Track
+    etcsL2Badge: 'ETCS L2 RBC',
+    etcsEoA: 'EoA',
+    etcsDangerPt: 'Danger Pt',
+    etcsCurves: 'SBI / EBI',
+    labPolicyNeural: 'Neural MLP (134p)',
+    labPolicyLinear: 'Linear (6p)',
+    labSavedModels: 'Saved Policies',
+    labEvalSaved: 'Eval Saved (0ms train)',
+    corridorDoubleTrack: 'DOUBLE-TRACK',
+    corridorSingleTrack: 'SINGLE-TRACK',
   },
   fa: {
     brandTitle: 'مرکز کنترل ترافیک ریلی (CTC) و اینترلاکینگ حیاتی',
@@ -402,6 +414,18 @@ export const dict = {
     saveScenarioBtn: 'ذخیره سناریوی فعلی',
     loadScenarioBtn: 'بارگذاری',
     noSavedScenarios: 'هنوز سناریویی ذخیره نشده است. از بخش بالا سناریوی فعلی را ذخیره کنید.',
+
+    // v3.0 ETCS Level 2 RBC, Neural Safe-RL & Double-Track
+    etcsL2Badge: 'ETCS سطح ۲ (RBC)',
+    etcsEoA: 'انتهای مجوز (EoA)',
+    etcsDangerPt: 'نقطه خطر (DP)',
+    etcsCurves: 'منحنی SBI / EBI',
+    labPolicyNeural: 'شبکه عصبی MLP (۱۳۴ پارامتر)',
+    labPolicyLinear: 'خطی (۶ پارامتر)',
+    labSavedModels: 'مدل‌های ذخیره‌شده',
+    labEvalSaved: 'ارزیابی مدل ذخیره‌شده (۰ms آموزش)',
+    corridorDoubleTrack: 'دوخطه',
+    corridorSingleTrack: 'تک‌خطه',
   },
 } as const;
 

@@ -141,10 +141,19 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
         <div className="flex flex-col gap-3">
           {selected && (
             <div className="rounded-xl border border-cyan-500/30 bg-slate-950/90 p-4">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase text-slate-950" style={{ backgroundColor: selected.color }}>
-                  {selected.region}
-                </span>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase text-slate-950" style={{ backgroundColor: selected.color }}>
+                    {selected.region}
+                  </span>
+                  <span
+                    className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold ${
+                      selected.single_track ? 'bg-slate-800 text-slate-300' : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    }`}
+                  >
+                    {selected.single_track ? t('corridorSingleTrack') : t('corridorDoubleTrack')}
+                  </span>
+                </div>
                 {activeNetworkId === selected.id && (
                   <span className="flex items-center gap-1 text-[11px] font-mono text-emerald-400">
                     <Radio className="h-3 w-3 animate-pulse" /> {t('natLiveInCtc')}
