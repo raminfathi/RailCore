@@ -103,6 +103,12 @@ func NewEngine(net *model.Network, ct *model.ControlTable) *Engine {
 }
 
 func (e *Engine) logEvent(cat, msg string) {
+	if n := len(e.AuditLog); n > 0 {
+		last := e.AuditLog[n-1]
+		if last.Category == cat && last.Message == msg {
+			return
+		}
+	}
 	e.AuditLog = append(e.AuditLog, model.AuditEvent{
 		Timestamp: time.Now().UTC(),
 		Category:  cat,
