@@ -23,6 +23,11 @@ dist/
 services/ixl-core/data/
 services/ai-tms/data/
 
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
 # IDE / OS
 .vscode/
 .idea/

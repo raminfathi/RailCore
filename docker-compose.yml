@@ -10,6 +10,12 @@ services:
     environment:
       - PORT=8080
       - RAILCORE_SCENARIO=/app/scenarios/corridor_3stations_ir.json
+      - RAILCORE_AUTH_ENFORCE=${RAILCORE_AUTH_ENFORCE:-false}
+      - RAILCORE_AUTH_SECRET=${RAILCORE_AUTH_SECRET:-}
+      - RAILCORE_OBSERVER_PASS=${RAILCORE_OBSERVER_PASS:-}
+      - RAILCORE_DISPATCHER_PASS=${RAILCORE_DISPATCHER_PASS:-}
+      - RAILCORE_TECHNICIAN_PASS=${RAILCORE_TECHNICIAN_PASS:-}
+      - RAILCORE_CORS_ORIGIN=${RAILCORE_CORS_ORIGIN:-*}
     volumes:
       - railcore-blackbox-data:/app/data
     healthcheck:

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -76,22 +77,40 @@ type Manager struct {
 }
 
 func NewManager(secret string, enforce bool) *Manager {
-	if strings.TrimSpace(secret) == "" {
-		secret = "railcore-dev-hmac-secret-change-in-prod"
+	var key []byte
+	if trimmed := strings.TrimSpace(secret); trimmed != "" {
+		key = []byte(trimmed)
+	} else {
+		// Generate an ephemeral cryptographically random 256-bit key if RAILCORE_AUTH_SECRET is unset.
+		key = make([]byte, 32)
+		_, _ = rand.Read(key)
 	}
-	obsPass := envOr("RAILCORE_OBSERVER_PASS", "observer123")
-	dispPass := envOr("RAILCORE_DISPATCHER_PASS", "dispatcher123")
-	techPass := envOr("RAILCORE_TECHNICIAN_PASS", "technician123")
+
+	users := make(map[string]userRecord)
+	if p := strings.TrimSpace(os.Getenv("RAILCORE_OBSERVER_PASS")); p != "" {
+		users["observer"] = userRecord{Password: p, Role: RoleObserver}
+	}
+	if p := strings.TrimSpace(os.Getenv("RAILCORE_DISPATCHER_PASS")); p != "" {
+		users["dispatcher"] = userRecord{Password: p, Role: RoleDispatcher}
+	}
+	if p := strings.TrimSpace(os.Getenv("RAILCORE_TECHNICIAN_PASS")); p != "" {
+		users["technician"] = userRecord{Password: p, Role: RoleTechnician}
+	}
 
 	return &Manager{
-		secret:  []byte(secret),
+		secret:  key,
 		enforce: enforce,
-		users: map[string]userRecord{
-			"observer":   {Password: obsPass, Role: RoleObserver},
-			"dispatcher": {Password: dispPass, Role: RoleDispatcher},
-			"technician": {Password: techPass, Role: RoleTechnician},
-		},
+		users:   users,
 	}
+}
+
+// SetUserPassword registers or updates an operator account credential in memory.
+func (m *Manager) SetUserPassword(username, password string, role Role) {
+	u := strings.ToLower(strings.TrimSpace(username))
+	if u == "" || strings.TrimSpace(password) == "" || RoleLevel(role) == 0 {
+		return
+	}
+	m.users[u] = userRecord{Password: password, Role: role}
 }
 
 func NewManagerFromEnv() *Manager {
@@ -208,11 +227,4 @@ func (m *Manager) computeMAC(payload string) []byte {
 	mac := hmac.New(sha256.New, m.secret)
 	_, _ = mac.Write([]byte(payload))
 	return mac.Sum(nil)
-}
-
-func envOr(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
-	}
-	return fallback
 }

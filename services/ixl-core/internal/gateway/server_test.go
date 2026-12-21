@@ -2,7 +2,10 @@ package gateway
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,10 +34,15 @@ func newTestGateway(t *testing.T, enforce bool) *Server {
 	}
 	eng := interlocking.NewEngine(&net, ct)
 	sim := simulator.NewSimulator(&net, eng, simulator.DefaultCorridorTimetable())
-	return NewServerWithOptions(sim, t.TempDir(), auth.NewManager("test-gateway-secret", enforce))
+	return NewServerWithOptions(sim, t.TempDir(), auth.NewManager("", enforce))
 }
 
 func TestGatewayRBACEnforcementAuditAndScenarioPersistence(t *testing.T) {
+	randBytes := make([]byte, 16)
+	_, _ = rand.Read(randBytes)
+	dispCred := hex.EncodeToString(randBytes)
+	t.Setenv("RAILCORE_DISPATCHER_PASS", dispCred)
+
 	srv := newTestGateway(t, true)
 	handler := srv.Handler()
 
@@ -47,7 +55,7 @@ func TestGatewayRBACEnforcementAuditAndScenarioPersistence(t *testing.T) {
 	}
 
 	// 2. Login as DISPATCHER
-	loginBody := bytes.NewBufferString(`{"username":"dispatcher","password":"dispatcher123"}`)
+	loginBody := bytes.NewBufferString(fmt.Sprintf(`{"username":"dispatcher","password":"%s"}`, dispCred))
 	recLogin := httptest.NewRecorder()
 	handler.ServeHTTP(recLogin, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", loginBody))
 	if recLogin.Code != http.StatusOK {

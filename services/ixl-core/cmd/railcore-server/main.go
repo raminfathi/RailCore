@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/raminfathi/railcore/services/ixl-core/internal/auth"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/compiler"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/gateway"
 	"github.com/raminfathi/railcore/services/ixl-core/internal/interlocking"
@@ -15,6 +16,8 @@ import (
 )
 
 func main() {
+	_ = auth.LoadDotEnv(".env", "../../.env")
+
 	scenarioPath := "../../scenarios/corridor_3stations_ir.json"
 	if envPath := os.Getenv("RAILCORE_SCENARIO"); envPath != "" {
 		scenarioPath = envPath
