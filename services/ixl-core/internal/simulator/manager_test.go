@@ -38,3 +38,29 @@ func TestPhase8_LiveAddRemoveTrainAndHotReload(t *testing.T) {
 		t.Fatalf("expected 4 auto-synthesized trains after reload, got %d", len(sim.Trains))
 	}
 }
+
+func TestSafeSpawnWaitsUntilFeederTrackIsClear(t *testing.T) {
+	sim := loadCorridorSim(t, simulator.DefaultCorridorTimetable())
+	sim.Step(1.0) // EXP-101 spawns onto TC_A_EXT_W
+
+	_, err := sim.AddTrain(simulator.TrainConfig{
+		ID:           "EXP-FOLLOW",
+		Name:         "Following Express",
+		TrainType:    "PASSENGER",
+		Direction:    model.DirEastbound,
+		MaxSpeedKmh:  120,
+		LengthM:      280,
+		SpawnTimeSec: 1.0,
+	})
+	if err != nil {
+		t.Fatalf("AddTrain failed: %v", err)
+	}
+
+	for i := 0; i < 20; i++ {
+		sim.Step(0.5)
+	}
+	snap := sim.Snapshot()
+	if snap.CollisionCount != 0 {
+		t.Fatalf("VITAL VIOLATION: spawning onto occupied feeder track caused %d collisions", snap.CollisionCount)
+	}
+}

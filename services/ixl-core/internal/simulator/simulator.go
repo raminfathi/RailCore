@@ -333,7 +333,9 @@ func (s *Simulator) Step(dtSec float64) {
 	for _, id := range ids {
 		tr := s.Trains[id]
 		if tr.Status == TrainScheduled && s.SimTimeSec >= tr.Config.SpawnTimeSec {
-			s.spawnTrain(tr)
+			if !s.isTrackOccupiedByActiveTrain(tr.Config.StartTrackID) {
+				s.spawnTrain(tr)
+			}
 		}
 	}
 
@@ -365,6 +367,23 @@ func (s *Simulator) Step(dtSec float64) {
 			}
 		}
 	}
+}
+
+func (s *Simulator) isTrackOccupiedByActiveTrain(trackID string) bool {
+	if s.Engine != nil && s.Engine.TrackStates[trackID] != model.TrackClear {
+		return true
+	}
+	for _, other := range s.Trains {
+		if other.Status == TrainScheduled || other.Status == TrainCompleted {
+			continue
+		}
+		for _, tid := range other.OccupiedTracks {
+			if tid == trackID {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Simulator) spawnTrain(tr *TrainRuntime) {

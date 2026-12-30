@@ -7,7 +7,7 @@
 **Open-Source Electronic Interlocking (Vital IXL), ETCS Level 2 RBC, HIL/PLC Bridge, Auto-Signaling CAD Engine, National OCC Map, Interactive CTC Simulator & Neural Safe-RL Traffic Management Platform**
 
 [![CI](https://github.com/raminfathi/RailCore/actions/workflows/ci.yml/badge.svg)](https://github.com/raminfathi/RailCore/actions)
-![Release](https://img.shields.io/badge/Release-v3.0.0-10B981)
+![Release](https://img.shields.io/badge/Release-v3.0.2-10B981)
 ![Go](https://img.shields.io/badge/Vital_IXL-Go_1.22_(Zero_Deps)-00ADD8?logo=go)
 ![Python](https://img.shields.io/badge/AI_&_Safe--RL-FastAPI_+_OR--Tools_+_NumPy-3776AB?logo=python)
 ![React](https://img.shields.io/badge/CTC_HMI-React_+_TypeScript_+_SVG-61DAFB?logo=react)
@@ -131,11 +131,11 @@ npm run dev
 
 ---
 
-## Verification Suite (**44 Automated Tests**)
+## Verification Suite (**45 Automated Tests**)
 
 | Service | Test Suite | Coverage |
 | :--- | :--- | :--- |
-| `services/ixl-core` | `go test -v -race ./...` (**25 tests**) | Control Table compilation, Zero Head-On, Track Locking, Flank Protection, 60s Approach Lock, SRR, 3/4-Aspect ABS, Level Crossings, Route Queue, SPAD/ATP, Hot-Reload, Black-Box Recorder, **ETCS L2 RBC MA/Curves**, **HIL/PLC I/O Bridge**, **RBAC HMAC Auth**, **SHA-256 Audit Chain**, **Persistent Scenario Store** |
+| `services/ixl-core` | `go test -v -race ./...` (**26 tests**) | Control Table compilation, Zero Head-On, Safe Entry Spawn, Track Locking, Flank Protection, 60s Approach Lock, SRR, 3/4-Aspect ABS, Level Crossings, Route Queue, SPAD/ATP, Hot-Reload, Black-Box Recorder, **ETCS L2 RBC MA/Curves**, **HIL/PLC I/O Bridge**, **RBAC HMAC Auth**, **SHA-256 Audit Chain**, **Persistent Scenario Store** |
 | `services/ai-tms` | `pytest -v` (**14 tests**) | UIC Passenger/Freight SBD, IUST Headway Worked Example, NetworkX Auto-Signaling, **Iran 6-Corridor Catalog (incl. Double-Track ETCS L2)**, OR-Tools CP-SAT, **Neural MLP Safe-RL Persistence & 3-Way Monte Carlo**, ATO Eco-Driving, Point Machine 4-Fault AI, railML 3.2, RailGuard/RailSight Bridges |
 | `web/ctc-dashboard` | `npm test && npm run build` (**5 tests**) | Vitest **EN/FA 100% i18n parity**, API client auth/error checks, strict TypeScript type-checking & Vite production bundle |
 

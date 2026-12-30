@@ -37,7 +37,7 @@ export const CabDMIPanel: React.FC<Props> = ({ state, selectedTrainId, onSelectT
 
   if (!train) return null;
 
-  const maxGauge = 140;
+  const maxGauge = Math.max(140, train.config.max_speed_kmh || 140, train.permitted_speed_kmh || 140);
   const speedPct = Math.min(1, train.speed_kmh / maxGauge);
   const permPct = Math.min(1, (train.permitted_speed_kmh || 120) / maxGauge);
   const circumference = Math.PI * 44;

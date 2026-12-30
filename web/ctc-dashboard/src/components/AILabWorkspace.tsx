@@ -424,21 +424,21 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono text-xs">
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
                   <div className="text-[10px] text-slate-400">{t('labTractionEnergy')}</div>
-                  <div className="font-bold text-white">
+                  <div dir="ltr" className="font-bold text-white">
                     <span className="text-red-400 line-through">{ecoData.baseline_energy_kwh}</span> →{' '}
                     <span className="text-emerald-400">{ecoData.eco_energy_kwh} kWh</span>
                   </div>
                 </div>
                 <div className="rounded border border-emerald-500/30 bg-emerald-950/30 p-2">
                   <div className="text-[10px] text-emerald-300 flex items-center gap-1"><Zap className="h-3 w-3" /> {t('labSaved')}</div>
-                  <div className="font-bold text-emerald-400">-{ecoData.energy_saved_pct}% ({ecoData.energy_saved_kwh} kWh)</div>
+                  <div dir="ltr" className="font-bold text-emerald-400">-{ecoData.energy_saved_pct}% ({ecoData.energy_saved_kwh} kWh)</div>
                 </div>
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
                   <div className="text-[10px] text-slate-400">{t('labCo2Avoided')}</div>
-                  <div className="font-bold text-cyan-300">{ecoData.co2_saved_kg} kg</div>
+                  <div dir="ltr" className="font-bold text-cyan-300">{ecoData.co2_saved_kg} kg</div>
                 </div>
               </div>
-              <p className="mt-2 rounded bg-emerald-950/30 border border-emerald-500/20 px-2.5 py-1.5 text-[11px] text-emerald-200">
+              <p dir="ltr" className="mt-2 rounded bg-emerald-950/30 border border-emerald-500/20 px-2.5 py-1.5 text-[11px] text-emerald-200">
                 {ecoData.advisory_message}
               </p>
             </>
@@ -492,22 +492,22 @@ export const AILabWorkspace: React.FC<Props> = ({ network, onNotify }) => {
               <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono text-xs">
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
                   <div className="text-[10px] text-slate-400">{t('labHealthScore')}</div>
-                  <div className={`font-bold text-sm ${ptData.health_score >= 80 ? 'text-emerald-400' : ptData.health_score >= 45 ? 'text-amber-400' : 'text-red-400'}`}>
+                  <div dir="ltr" className={`font-bold text-sm ${ptData.health_score >= 80 ? 'text-emerald-400' : ptData.health_score >= 45 ? 'text-amber-400' : 'text-red-400'}`}>
                     {ptData.health_score} / 100
                   </div>
                 </div>
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
                   <div className="text-[10px] text-slate-400">{t('labAnomalyZ')}</div>
-                  <div className="font-bold text-cyan-300">{ptData.anomaly_z_score} σ</div>
+                  <div dir="ltr" className="font-bold text-cyan-300">{ptData.anomaly_z_score} σ</div>
                 </div>
                 <div className="rounded border border-slate-800 bg-slate-950 p-2">
                   <div className="text-[10px] text-slate-400">{t('labRulThrows')}</div>
-                  <div className="font-bold text-white">{ptData.remaining_useful_throws}</div>
+                  <div dir="ltr" className="font-bold text-white">{ptData.remaining_useful_throws}</div>
                 </div>
               </div>
               <div className="mt-2 rounded border border-amber-500/25 bg-amber-950/25 px-2.5 py-1.5 text-[11px]">
-                <div className="font-mono font-bold text-amber-300">{t('labDiagnosis')}: {ptData.predicted_condition}</div>
-                <div className="text-slate-300">{ptData.maintenance_action}</div>
+                <div dir="ltr" className="font-mono font-bold text-amber-300">{t('labDiagnosis')}: {ptData.predicted_condition}</div>
+                <div dir="ltr" className="text-slate-300">{ptData.maintenance_action}</div>
               </div>
             </>
           )}
