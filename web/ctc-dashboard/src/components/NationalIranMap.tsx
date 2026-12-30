@@ -123,14 +123,27 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  {cor.stations.map((st) => (
-                    <g key={st.id}>
-                      <circle cx={st.map_x} cy={st.map_y} r={st.is_hub ? 5.5 : 4} fill="#020617" stroke={cor.color} strokeWidth={2} />
-                      <text x={st.map_x + 8} y={st.map_y + 4} fill={isSel ? '#ffffff' : '#cbd5e1'} fontSize={10} fontFamily="monospace">
-                        {st.name}
-                      </text>
-                    </g>
-                  ))}
+                  {cor.stations.map((st) => {
+                    const isTehranNode = st.id === 'ST_THR';
+                    const isBelow = st.id === 'ST_VAR' || st.id === 'ST_GRM';
+                    return (
+                      <g key={st.id}>
+                        <circle cx={st.map_x} cy={st.map_y} r={st.is_hub ? 5.5 : 4} fill="#020617" stroke={cor.color} strokeWidth={2} />
+                        {!isTehranNode && (
+                          <text
+                            x={isBelow ? st.map_x : st.map_x + 8}
+                            y={isBelow ? st.map_y + 14 : st.map_y + 4}
+                            textAnchor={isBelow ? 'middle' : 'start'}
+                            fill={isSel ? '#ffffff' : '#cbd5e1'}
+                            fontSize={10}
+                            fontFamily="monospace"
+                          >
+                            {st.name}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
                 </g>
               );
             })}
@@ -161,21 +174,23 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
                 )}
               </div>
               <h3 className="mt-2 text-sm font-bold text-white">{lang === 'fa' ? selected.name_fa : selected.name}</h3>
-              <p className="text-xs text-cyan-300">{lang === 'fa' ? selected.name : selected.name_fa}</p>
-              <p className="mt-2 text-xs text-slate-400">{selected.description}</p>
+              <p dir={lang === 'fa' ? 'ltr' : 'rtl'} className="text-xs text-cyan-300">
+                {lang === 'fa' ? selected.name : selected.name_fa}
+              </p>
+              <p dir="ltr" className="mt-2 text-xs text-slate-400">{selected.description}</p>
 
               <div className="mt-3 grid grid-cols-2 gap-2 font-mono text-xs">
                 <div className="rounded border border-slate-800 bg-slate-900 p-2">
                   <div className="text-[10px] text-slate-400 flex items-center gap-1"><Gauge className="h-3 w-3" /> {t('natMaxSpeed')}</div>
-                  <div className="font-bold text-white">{selected.max_speed_kmh} km/h</div>
+                  <div dir="ltr" className="font-bold text-white">{selected.max_speed_kmh} km/h</div>
                 </div>
                 <div className="rounded border border-slate-800 bg-slate-900 p-2">
                   <div className="text-[10px] text-slate-400 flex items-center gap-1"><Mountain className="h-3 w-3" /> {t('natMaxGrade')}</div>
-                  <div className="font-bold text-amber-300">{selected.gradient_max_permille}‰</div>
+                  <div dir="ltr" className="font-bold text-amber-300">{selected.gradient_max_permille}‰</div>
                 </div>
                 <div className="col-span-2 rounded border border-slate-800 bg-slate-900 p-2">
                   <div className="text-[10px] text-slate-400">{t('natSignalingTech')}</div>
-                  <div className="font-bold text-emerald-300">{selected.signaling_tech}</div>
+                  <div dir="ltr" className="font-bold text-emerald-300">{selected.signaling_tech}</div>
                 </div>
               </div>
 
@@ -205,7 +220,7 @@ export const NationalIranMap: React.FC<Props> = ({ activeNetworkId, onCorridorLo
                   <i className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
                   <span className="font-medium">{lang === 'fa' ? c.name_fa : c.name}</span>
                 </span>
-                <span className="font-mono text-[10px] text-slate-400">{c.max_speed_kmh} km/h</span>
+                <span dir="ltr" className="font-mono text-[10px] text-slate-400">{c.max_speed_kmh} km/h</span>
               </button>
             ))}
           </div>

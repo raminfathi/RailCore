@@ -23,6 +23,9 @@ dist/
 services/ixl-core/data/
 services/ai-tms/data/
 
+# Recorded Demo Videos (kept local)
+demo/
+
 # Environment & Secrets
 .env
 .env.*

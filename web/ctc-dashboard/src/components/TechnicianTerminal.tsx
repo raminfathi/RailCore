@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Wrench, Zap, Clock, ShieldAlert, OctagonAlert } from 'lucide-react';
 import { Network, SimulatorSnapshot } from '../types/railcore';
 import { api } from '../api/client';
@@ -20,6 +20,13 @@ export const TechnicianTerminal: React.FC<Props> = ({ network, state, onNotify }
   const [selPoint, setSelPoint] = useState(allPoints[0] ?? '');
   const [selLX, setSelLX] = useState(allLXs[0] ?? '');
   const [selTrain, setSelTrain] = useState(state.trains[0]?.config.id ?? 'EXP-101');
+
+  useEffect(() => {
+    setSelTrack(allTracks[2] ?? allTracks[0] ?? '');
+    setSelPoint(allPoints[0] ?? '');
+    setSelLX(allLXs[0] ?? '');
+    setSelTrain(state.trains[0]?.config.id ?? '');
+  }, [network.network_id]);
 
   const isTrackFaulted = state.interlocking.tracks[selTrack] === 'FAULT_OCCUPIED';
   const isPointFaulted = state.interlocking.points[selPoint]?.faulted ?? false;

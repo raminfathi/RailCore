@@ -109,7 +109,7 @@ export const ReplayBar: React.FC<Props> = ({ active, onFrameLoaded, onClose }) =
           <SkipForward className="h-3.5 w-3.5" />
         </button>
 
-        <div className="relative flex-1">
+        <div dir="ltr" className="relative flex-1">
           <input
             type="range"
             min={0}
@@ -121,13 +121,14 @@ export const ReplayBar: React.FC<Props> = ({ active, onFrameLoaded, onClose }) =
             }}
             className="w-full accent-amber-400 cursor-pointer"
           />
-          {/* Tiny red incident markers along scrubber where Faults or SPAD occurred */}
-          <div className="pointer-events-none flex justify-between px-1">
+          {/* Accurate timeline-positioned red incident markers where Faults or SPAD occurred */}
+          <div className="pointer-events-none relative h-2 w-full">
             {status.summaries.map((s) =>
               s.fault_count > 0 || s.spad_count > 0 ? (
                 <span
                   key={s.index}
-                  className="h-1.5 w-1.5 rounded-full bg-red-500"
+                  style={{ left: `${(s.index / Math.max(1, status.frame_count - 1)) * 100}%` }}
+                  className="absolute top-0 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-red-500"
                   title={`Incident @ T+${Math.round(s.sim_time_sec)}s`}
                 />
               ) : null,

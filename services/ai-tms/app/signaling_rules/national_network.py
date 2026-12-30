@@ -242,8 +242,8 @@ NATIONAL_CORRIDORS: dict[str, tuple[NationalCorridorSummary, CorridorBlueprint]]
             description="High-capacity electrified double-track eastern gateway of Tehran featuring independent opposing lines, 4-aspect ABS, and ETCS Level 2 RBC supervision.",
             stations=[
                 NationalStationNode(id="ST_THR", name="Tehran", name_fa="تهران", lat=35.66, lon=51.39, map_x=355, map_y=215, is_hub=True),
-                NationalStationNode(id="ST_VAR", name="Varamin", name_fa="ورامین", lat=35.32, lon=51.64, map_x=384, map_y=222),
-                NationalStationNode(id="ST_GRM", name="Garmsar", name_fa="گرمسار", lat=35.22, lon=52.34, map_x=414, map_y=218, is_hub=True),
+                NationalStationNode(id="ST_VAR", name="Varamin", name_fa="ورامین", lat=35.32, lon=51.64, map_x=378, map_y=240),
+                NationalStationNode(id="ST_GRM", name="Garmsar", name_fa="گرمسار", lat=35.22, lon=52.34, map_x=418, map_y=232, is_hub=True),
             ],
         ),
         CorridorBlueprint(

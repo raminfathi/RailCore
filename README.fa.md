@@ -11,7 +11,7 @@
 <div dir="ltr" align="center">
 
 [![CI](https://github.com/raminfathi/RailCore/actions/workflows/ci.yml/badge.svg)](https://github.com/raminfathi/RailCore/actions)
-![Release](https://img.shields.io/badge/Release-v3.0.0-10B981)
+![Release](https://img.shields.io/badge/Release-v3.0.2-10B981)
 ![Go](https://img.shields.io/badge/Vital_IXL-Go_1.22_(Zero_Deps)-00ADD8?logo=go)
 ![Python](https://img.shields.io/badge/AI_&_Safe--RL-FastAPI_+_OR--Tools_+_NumPy-3776AB?logo=python)
 ![React](https://img.shields.io/badge/CTC_HMI-React_+_TypeScript_+_SVG-61DAFB?logo=react)
@@ -152,11 +152,11 @@ npm run dev
 
 ---
 
-## مجموعه آزمون‌ها و راستی‌آزمایی (**۴۴ آزمون خودکار**)
+## مجموعه آزمون‌ها و راستی‌آزمایی (**۴۵ آزمون خودکار**)
 
 | سرویس | دستور اجرا | پوشش آزمون‌ها |
 | :--- | :--- | :--- |
-| `services/ixl-core` | `go test -v -race ./...` (**۲۵ آزمون**) | کامپایل جدول کنترل، عدم برخورد شاخ‌به‌شاخ، قفل اشغال خط، حفاظت جانبی، قفل تقرب ۶۰ ثانیه‌ای، SRR، علائم ۳/۴‌نمودی ABS، تقاطع هم‌سطح، صف مسیرها، SPAD/ATP، بارگذاری زنده، جعبه سیاه، **ETCS سطح ۲ (RBC)**، **پل HIL/PLC**، **احراز هویت RBAC**، **زنجیره ممیزی SHA-256** و **ذخیره‌سازی سناریوها** |
+| `services/ixl-core` | `go test -v -race ./...` (**۲۶ آزمون**) | کامپایل جدول کنترل، عدم برخورد شاخ‌به‌شاخ، ورود ایمن قطار جدید، قفل اشغال خط، حفاظت جانبی، قفل تقرب ۶۰ ثانیه‌ای، SRR، علائم ۳/۴‌نمودی ABS، تقاطع هم‌سطح، صف مسیرها، SPAD/ATP، بارگذاری زنده، جعبه سیاه، **ETCS سطح ۲ (RBC)**، **پل HIL/PLC**، **احراز هویت RBAC**، **زنجیره ممیزی SHA-256** و **ذخیره‌سازی سناریوها** |
 | `services/ai-tms` | `pytest -v` (**۱۴ آزمون**) | مسافت ترمز UIC مسافری/باری، مثال سرفاصله IUST، طراحی خودکار علائم با NetworkX، **کاتالوگ ۶ کریدور ایران (شامل دوخطه ETCS L2)**، OR-Tools CP-SAT، **شبکه عصبی MLP Safe-RL و ذخیره مدل‌ها**، رانندگی بهینه ATO، هوش مصنوعی ۴ خطای موتور سوزن، railML 3.2 و پل‌های RailGuard/RailSight |
 | `web/ctc-dashboard` | `npm test && npm run build` (**۵ آزمون**) | آزمون‌های Vitest برای **تطابق ۱۰۰٪ دیکشنری فارسی/انگلیسی** و کلاینت API، بررسی TypeScript و ساخت نسخه نهایی Vite |
 
