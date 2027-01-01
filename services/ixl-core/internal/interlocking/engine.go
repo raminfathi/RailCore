@@ -230,15 +230,25 @@ func (e *Engine) CallRoute(entrySignal, exitSignal string, class model.MovementC
 		if !ok {
 			return model.CommandResult{Accepted: false, Code: model.RejectBlockNotFound, Message: "Block not found"}
 		}
+		// Vital Opposing Direction Lock: NEVER permit head-on entry into any shared physical block!
+		if blk.DirectionLock != "" && blk.DirectionLock != target.Direction {
+			e.logEvent("VITAL_BLOCK", fmt.Sprintf("Prevented head-on into %s (locked %s)", blk.Config.ID, blk.DirectionLock))
+			return model.CommandResult{Accepted: false, Code: model.RejectOpposingBlockLocked, Message: fmt.Sprintf("Block %s locked opposing (%s)", blk.Config.ID, blk.DirectionLock), RouteID: target.ID}
+		}
 		if blk.Config.SingleTrack {
-			if blk.DirectionLock != "" && blk.DirectionLock != target.Direction {
-				e.logEvent("VITAL_BLOCK", fmt.Sprintf("Prevented head-on into %s (locked %s)", blk.Config.ID, blk.DirectionLock))
-				return model.CommandResult{Accepted: false, Code: model.RejectOpposingBlockLocked, Message: fmt.Sprintf("Block %s locked opposing (%s)", blk.Config.ID, blk.DirectionLock), RouteID: target.ID}
-			}
 			for _, btid := range blk.Config.TrackSections {
 				if e.isTrackOccupied(btid) {
 					return model.CommandResult{Accepted: false, Code: model.RejectBlockOccupied, Message: fmt.Sprintf("Block %s track %s occupied", blk.Config.ID, btid), RouteID: target.ID}
 				}
+			}
+		} else if len(blk.Config.TrackSections) > 0 {
+			// High-capacity ABS following: entry sub-section must be clear (opposing already blocked above)
+			entryTrack := blk.Config.TrackSections[0]
+			if target.Direction == model.DirWestbound {
+				entryTrack = blk.Config.TrackSections[len(blk.Config.TrackSections)-1]
+			}
+			if e.isTrackOccupied(entryTrack) {
+				return model.CommandResult{Accepted: false, Code: model.RejectBlockOccupied, Message: fmt.Sprintf("Block %s entry section %s occupied", blk.Config.ID, entryTrack), RouteID: target.ID}
 			}
 		}
 	}
@@ -485,7 +495,7 @@ func (e *Engine) LockBlockExternal(blockID string, dir model.Direction, holderID
 	if !ok {
 		return model.CommandResult{Accepted: false, Code: model.RejectBlockNotFound, Message: "Block not found"}
 	}
-	if blk.Config.SingleTrack && blk.DirectionLock != "" && blk.DirectionLock != dir {
+	if blk.DirectionLock != "" && blk.DirectionLock != dir {
 		return model.CommandResult{Accepted: false, Code: model.RejectOpposingBlockLocked, Message: "Block locked opposing"}
 	}
 	for _, tid := range blk.Config.TrackSections {

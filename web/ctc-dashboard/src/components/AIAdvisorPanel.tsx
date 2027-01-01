@@ -44,8 +44,12 @@ export const AIAdvisorPanel: React.FC<Props> = ({ network, state, aiResult, onRe
 
   const applyToIXL = async () => {
     if (!aiResult) return;
-    const res = await aiApi.applyOverridesToIXL(aiResult.ixl_overrides);
-    onNotify(`Applied ${res.applied} AI CP-SAT overrides to Live CTC (vetted by Vital IXL!)`, true);
+    try {
+      const res = await aiApi.applyOverridesToIXL(aiResult.ixl_overrides);
+      onNotify(`Applied ${res.applied} AI CP-SAT overrides to Live CTC (vetted by Vital IXL!)`, true);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to apply AI plan', false);
+    }
   };
 
   return (
@@ -107,7 +111,9 @@ export const AIAdvisorPanel: React.FC<Props> = ({ network, state, aiResult, onRe
                 <TrendingDown className="h-3 w-3" /> {t('aiDelayReduction')}
               </div>
               <div dir="ltr" className="mt-1 font-mono text-lg font-bold text-emerald-400">
-                -{aiResult.weighted_delay_reduction_pct}%
+                {aiResult.weighted_delay_reduction_pct > 0
+                  ? `-${aiResult.weighted_delay_reduction_pct}%`
+                  : `${aiResult.weighted_delay_reduction_pct}%`}
               </div>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5">
