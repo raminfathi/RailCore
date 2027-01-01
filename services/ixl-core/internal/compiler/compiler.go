@@ -521,8 +521,10 @@ func routesConflict(a, b model.Route, pointTrack map[string]string, singleTrackB
 		}
 	}
 
-	if a.ExitBlockID != "" && a.ExitBlockID == b.ExitBlockID && singleTrackBlocks[a.ExitBlockID] {
-		return true
+	if a.ExitBlockID != "" && a.ExitBlockID == b.ExitBlockID {
+		if singleTrackBlocks[a.ExitBlockID] || a.Direction != b.Direction {
+			return true
+		}
 	}
 	return false
 }

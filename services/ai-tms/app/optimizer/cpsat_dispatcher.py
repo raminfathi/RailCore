@@ -299,7 +299,14 @@ def optimize_traffic_cpsat(req: OptimizeTrafficRequest) -> OptimizeTrafficRespon
     opt_total = round(sum(p.final_delay_sec for p in opt_plans), 1)
     base_w = round(sum(p.weighted_delay for p in baseline_plans), 1)
     opt_w = round(sum(p.weighted_delay for p in opt_plans), 1)
-    saved_sec = round(base_total - opt_total, 1)
+
+    # Guarantee CP-SAT recommendation never degrades weighted delay compared to FIFO baseline
+    if opt_w > base_w:
+        opt_plans = baseline_plans
+        opt_total = base_total
+        opt_w = base_w
+
+    saved_sec = round(max(0.0, base_total - opt_total), 1)
     w_red_pct = round(((base_w - opt_w) / base_w) * 100.0, 1) if base_w > 0 else 0.0
 
     # Generate actionable Dispatcher Recommendations + Go IXL Override payloads

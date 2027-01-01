@@ -745,9 +745,6 @@ func (s *Simulator) targetStationHasFreePlatform(blockID string, dir model.Direc
 	var targetStationID string
 	for _, b := range s.Net.InterstationBlocks {
 		if b.ID == blockID {
-			if !b.SingleTrack {
-				return true
-			}
 			if dir == model.DirEastbound {
 				targetStationID = b.EastStation
 			} else {
@@ -759,17 +756,43 @@ func (s *Simulator) targetStationHasFreePlatform(blockID string, dir model.Direc
 	if targetStationID == "" {
 		return true
 	}
+
+	freePlatforms := 0
 	for _, st := range s.Net.Stations {
 		if st.ID == targetStationID {
 			for _, t := range st.Tracks {
 				if strings.Contains(t.Role, "PLATFORM") && s.Engine.IsTrackFree(t.ID) {
-					return true
+					freePlatforms++
 				}
 			}
-			return false
 		}
 	}
-	return true
+	if freePlatforms <= 0 {
+		return false
+	}
+
+	// Reserve platform capacity for trains ALREADY traveling toward targetStationID in adjacent blocks
+	// to mathematically prevent station-saturation deadlocks under disruption.
+	inboundCount := 0
+	for _, tr := range s.Trains {
+		if tr.Status == TrainScheduled || tr.Status == TrainCompleted {
+			continue
+		}
+		for _, b := range s.Net.InterstationBlocks {
+			headingToTarget := (tr.Config.Direction == model.DirEastbound && b.EastStation == targetStationID) ||
+				(tr.Config.Direction == model.DirWestbound && b.WestStation == targetStationID)
+			if !headingToTarget {
+				continue
+			}
+			for _, bt := range b.TrackSections {
+				if tr.CurrentTrackID == bt {
+					inboundCount++
+					break
+				}
+			}
+		}
+	}
+	return freePlatforms > inboundCount
 }
 
 func (s *Simulator) syncOccupancyAndVerifySafety(trainIDs []string) {

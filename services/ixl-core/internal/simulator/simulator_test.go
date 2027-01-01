@@ -107,3 +107,40 @@ func TestPhase3_SPADTriggersATPEmergencyStopInsideOverlap(t *testing.T) {
 		t.Fatalf("expected ATP emergency stop inside TC_A_P101 (200m), stopped on %s at %.1fm", tr.CurrentTrackID, tr.TrackOffsetM)
 	}
 }
+
+func TestSharedBidirectionalCorridorZeroDeadlockZeroCollisions(t *testing.T) {
+	// Load 3-station corridor and set SingleTrack=false (like Tehran-Varamin-Garmsar high-capacity ABS)
+	// Opposing trains MUST still obey Vital Direction Lock and ALL complete without head-on deadlock!
+	path := filepath.Join("..", "..", "..", "..", "scenarios", "corridor_3stations_ir.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read corridor: %v", err)
+	}
+	var net model.Network
+	if err := json.Unmarshal(raw, &net); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	for i := range net.InterstationBlocks {
+		net.InterstationBlocks[i].SingleTrack = false
+	}
+	ct, err := compiler.CompileNetwork(&net)
+	if err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	eng := interlocking.NewEngine(&net, ct)
+	sim := simulator.NewSimulator(&net, eng, simulator.DefaultCorridorTimetable())
+
+	for i := 0; i < 7200; i++ {
+		sim.Step(0.5)
+	}
+	snap := sim.Snapshot()
+	if snap.CollisionCount != 0 {
+		t.Fatalf("VITAL VIOLATION: %d collisions on shared ABS corridor!", snap.CollisionCount)
+	}
+	for _, tr := range snap.Trains {
+		if tr.Status != simulator.TrainCompleted {
+			t.Fatalf("DEADLOCK DETECTED: train %s stuck at %s (status=%s, km=%.2f)",
+				tr.Config.ID, tr.CurrentTrackID, tr.Status, tr.KmPosition)
+		}
+	}
+}

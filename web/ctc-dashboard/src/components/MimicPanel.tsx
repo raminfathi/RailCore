@@ -36,8 +36,19 @@ const SignalHeadSVG: React.FC<{
   if (isBoundary) {
     return (
       <g onClick={onClick} className="cursor-pointer">
-        <rect x={sig.x - 5} y={sig.y - 5} width={10} height={10} rx={2} fill={isSelected ? '#22d3ee' : '#334155'} stroke="#94a3b8" />
-        <text x={sig.x} y={sig.direction === 'EASTBOUND' ? sig.y + 15 : sig.y - 9} textAnchor="middle" fill="#64748b" fontSize={7} fontFamily="monospace">
+        <rect x={sig.x - 6} y={sig.y - 6} width={12} height={12} rx={2.5} fill={isSelected ? '#22d3ee' : '#334155'} stroke="#cbd5e1" strokeWidth={1.2} />
+        <text
+          x={sig.x}
+          y={sig.direction === 'EASTBOUND' ? sig.y + 19 : sig.y - 11}
+          textAnchor="middle"
+          fill="#cbd5e1"
+          stroke="#020617"
+          strokeWidth={3}
+          paintOrder="stroke"
+          fontSize={9.5}
+          fontWeight="600"
+          fontFamily="monospace"
+        >
           {sig.id.replace('S_', '')}
         </text>
       </g>
@@ -47,38 +58,49 @@ const SignalHeadSVG: React.FC<{
   const dirSign = sig.direction === 'EASTBOUND' ? 1 : -1;
   const lenses = isFourAspect
     ? [
-        { dx: -9 * dirSign, lit: aspect === 'RED' || aspect === 'CALLING_ON', color: '#ef4444' },
-        { dx: -3 * dirSign, lit: aspect === 'YELLOW' || aspect === 'DOUBLE_YELLOW', color: '#facc15' },
-        { dx: 3 * dirSign, lit: aspect === 'GREEN', color: '#22c55e' },
-        { dx: 9 * dirSign, lit: aspect === 'DOUBLE_YELLOW', color: '#facc15' },
+        { dx: -10.5 * dirSign, lit: aspect === 'RED' || aspect === 'CALLING_ON', color: '#ef4444' },
+        { dx: -3.5 * dirSign, lit: aspect === 'YELLOW' || aspect === 'DOUBLE_YELLOW', color: '#facc15' },
+        { dx: 3.5 * dirSign, lit: aspect === 'GREEN', color: '#22c55e' },
+        { dx: 10.5 * dirSign, lit: aspect === 'DOUBLE_YELLOW', color: '#facc15' },
       ]
     : [
-        { dx: -7 * dirSign, lit: aspect === 'RED' || aspect === 'CALLING_ON', color: '#ef4444' },
+        { dx: -8 * dirSign, lit: aspect === 'RED' || aspect === 'CALLING_ON', color: '#ef4444' },
         { dx: 0, lit: aspect === 'YELLOW' || aspect === 'DOUBLE_YELLOW', color: '#facc15' },
-        { dx: 7 * dirSign, lit: aspect === 'GREEN' || aspect === 'SHUNT_PROCEED', color: aspect === 'SHUNT_PROCEED' ? '#f8fafc' : '#22c55e' },
+        { dx: 8 * dirSign, lit: aspect === 'GREEN' || aspect === 'SHUNT_PROCEED', color: aspect === 'SHUNT_PROCEED' ? '#f8fafc' : '#22c55e' },
       ];
-  const boxW = isFourAspect ? 28 : 22;
+  const boxW = isFourAspect ? 32 : 26;
 
   return (
     <g onClick={onClick} className="cursor-pointer">
-      {isSelected && <rect x={sig.x - boxW / 2 - 3} y={sig.y - 8} width={boxW + 6} height={16} rx={7} fill="none" stroke="#22d3ee" strokeWidth={1.8} />}
-      <line x1={sig.x - (boxW / 2) * dirSign} y1={sig.y} x2={sig.x - (boxW / 2 + 4) * dirSign} y2={sig.y} stroke="#64748b" strokeWidth={1.5} />
-      <rect x={sig.x - boxW / 2} y={sig.y - 5.5} width={boxW} height={11} rx={5} fill="#020617" stroke={isFlankLocked ? '#f59e0b' : '#475569'} strokeWidth={isFlankLocked ? 1.5 : 1} />
+      {isSelected && <rect x={sig.x - boxW / 2 - 3} y={sig.y - 9.5} width={boxW + 6} height={19} rx={8} fill="none" stroke="#22d3ee" strokeWidth={2} />}
+      <line x1={sig.x - (boxW / 2) * dirSign} y1={sig.y} x2={sig.x - (boxW / 2 + 5) * dirSign} y2={sig.y} stroke="#94a3b8" strokeWidth={1.8} />
+      <rect x={sig.x - boxW / 2} y={sig.y - 6.5} width={boxW} height={13} rx={6} fill="#020617" stroke={isFlankLocked ? '#f59e0b' : '#64748b'} strokeWidth={isFlankLocked ? 1.8 : 1.2} />
       {lenses.map((l, idx) => (
         <g key={idx}>
-          {l.lit && <circle cx={sig.x + l.dx} cy={sig.y} r={5} fill={l.color} fillOpacity={0.35} filter="url(#sigGlow)" />}
-          <circle cx={sig.x + l.dx} cy={sig.y} r={2.4} fill={l.lit ? l.color : '#1e293b'} />
+          {l.lit && <circle cx={sig.x + l.dx} cy={sig.y} r={5.5} fill={l.color} fillOpacity={0.38} filter="url(#sigGlow)" />}
+          <circle cx={sig.x + l.dx} cy={sig.y} r={2.9} fill={l.lit ? l.color : '#1e293b'} />
         </g>
       ))}
-      {aspect === 'CALLING_ON' && <circle cx={sig.x + 7 * dirSign} cy={sig.y} r={1.8} fill="#ffffff" />}
+      {aspect === 'CALLING_ON' && <circle cx={sig.x + 8 * dirSign} cy={sig.y} r={2} fill="#ffffff" />}
       {indicator === 'DIVERGE' && (
         <line
-          x1={sig.x + 2 * dirSign} y1={sig.y + (sig.direction === 'EASTBOUND' ? 7 : -7)}
-          x2={sig.x + 11 * dirSign} y2={sig.y + (sig.direction === 'EASTBOUND' ? 14 : -14)}
-          stroke="#f8fafc" strokeWidth={2} strokeDasharray="2 2"
+          x1={sig.x + 2 * dirSign} y1={sig.y + (sig.direction === 'EASTBOUND' ? 8 : -8)}
+          x2={sig.x + 12 * dirSign} y2={sig.y + (sig.direction === 'EASTBOUND' ? 16 : -16)}
+          stroke="#f8fafc" strokeWidth={2.2} strokeDasharray="2 2"
         />
       )}
-      <text x={sig.x} y={sig.direction === 'EASTBOUND' ? sig.y + 16 : sig.y - 9} textAnchor="middle" fill={isSelected ? '#67e8f9' : sig.type === 'AUTO_BLOCK' ? '#38bdf8' : '#94a3b8'} fontSize={7} fontFamily="monospace">
+      <text
+        x={sig.x}
+        y={sig.direction === 'EASTBOUND' ? sig.y + 20 : sig.y - 11}
+        textAnchor="middle"
+        fill={isSelected ? '#67e8f9' : sig.type === 'AUTO_BLOCK' ? '#7dd3fc' : '#e2e8f0'}
+        stroke="#020617"
+        strokeWidth={3.2}
+        paintOrder="stroke"
+        fontSize={10}
+        fontWeight="600"
+        fontFamily="monospace"
+      >
         {sig.id.replace('S_BLK_', '').replace('S_', '')}
       </text>
     </g>
@@ -98,10 +120,10 @@ export const MimicPanel: React.FC<Props> = ({
   const isFourAspect = state.interlocking.signaling_system === 'FOUR_ASPECT';
 
   const layout = useMemo(() => {
-    const stationWidth = 410;
-    const blockGap = 250;
-    const marginX = 90;
-    const yMain = 100, yLoop = 172, ySiding = 232;
+    const stationWidth = 450;
+    const blockGap = 280;
+    const marginX = 95;
+    const yMain = 114, yLoop = 198, ySiding = 268;
 
     const segments: GeomSeg[] = [];
     const signals: SigGeom[] = [];
@@ -131,28 +153,28 @@ export const MimicPanel: React.FC<Props> = ({
       const tAppW = findTrack('APP_W'), tP101 = findTrack('P101'), tM1 = findTrack('M1'), tL2 = findTrack('L2');
       const tP103 = findTrack('P103'), tS3 = findTrack('S3'), tP102 = findTrack('P102'), tAppE = findTrack('APP_E');
 
-      if (tAppW) addSeg(tAppW.id, sx, yMain, sx + 60, yMain);
+      if (tAppW) addSeg(tAppW.id, sx, yMain, sx + 66, yMain);
       if (tP101) {
-        addSeg(tP101.id, sx + 60, yMain, sx + 120, yMain);
+        addSeg(tP101.id, sx + 66, yMain, sx + 132, yMain);
         const p101 = findPoint('101');
-        if (p101) points.push({ id: p101.id, trackId: tP101.id, x: sx + 88, y: yMain, normalSeg: [sx + 65, yMain, sx + 120, yMain], reverseSeg: [sx + 72, yMain, sx + 120, yLoop] });
+        if (p101) points.push({ id: p101.id, trackId: tP101.id, x: sx + 96, y: yMain, normalSeg: [sx + 72, yMain, sx + 132, yMain], reverseSeg: [sx + 80, yMain, sx + 132, yLoop] });
       }
-      if (tM1) addSeg(tM1.id, sx + 120, yMain, sx + 290, yMain);
+      if (tM1) addSeg(tM1.id, sx + 132, yMain, sx + 318, yMain);
       if (hasP103 && tL2 && tP103 && tS3) {
-        addSeg(tL2.id, sx + 120, yLoop, sx + 240, yLoop);
-        addSeg(tP103.id, sx + 240, yLoop, sx + 290, yLoop);
-        addSeg(tS3.id, sx + 290, ySiding, sx + 375, ySiding);
+        addSeg(tL2.id, sx + 132, yLoop, sx + 264, yLoop);
+        addSeg(tP103.id, sx + 264, yLoop, sx + 318, yLoop);
+        addSeg(tS3.id, sx + 318, ySiding, sx + 412, ySiding);
         const p103 = findPoint('103');
-        if (p103) points.push({ id: p103.id, trackId: tP103.id, x: sx + 260, y: yLoop, normalSeg: [sx + 240, yLoop, sx + 290, yLoop], reverseSeg: [sx + 250, yLoop, sx + 290, ySiding] });
+        if (p103) points.push({ id: p103.id, trackId: tP103.id, x: sx + 286, y: yLoop, normalSeg: [sx + 264, yLoop, sx + 318, yLoop], reverseSeg: [sx + 275, yLoop, sx + 318, ySiding] });
       } else if (tL2) {
-        addSeg(tL2.id, sx + 120, yLoop, sx + 290, yLoop);
+        addSeg(tL2.id, sx + 132, yLoop, sx + 318, yLoop);
       }
       if (tP102) {
-        addSeg(tP102.id, sx + 290, yMain, sx + 350, yMain);
+        addSeg(tP102.id, sx + 318, yMain, sx + 384, yMain);
         const p102 = findPoint('102');
-        if (p102) points.push({ id: p102.id, trackId: tP102.id, x: sx + 325, y: yMain, normalSeg: [sx + 290, yMain, sx + 345, yMain], reverseSeg: [sx + 290, yLoop, sx + 340, yMain] });
+        if (p102) points.push({ id: p102.id, trackId: tP102.id, x: sx + 356, y: yMain, normalSeg: [sx + 318, yMain, sx + 378, yMain], reverseSeg: [sx + 318, yLoop, sx + 372, yMain] });
       }
-      if (tAppE) addSeg(tAppE.id, sx + 350, yMain, sx + stationWidth, yMain);
+      if (tAppE) addSeg(tAppE.id, sx + 384, yMain, sx + stationWidth, yMain);
 
       (st.level_crossings ?? []).forEach((lx) => {
         const seg = trackCoordMap[lx.track_id];
@@ -165,7 +187,7 @@ export const MimicPanel: React.FC<Props> = ({
         const step = blockGap / n;
         const bx0 = sx + stationWidth;
         eastBlk.track_sections.forEach((btid, bIdx) => addSeg(btid, bx0 + bIdx * step + 2, yMain, bx0 + (bIdx + 1) * step - 2, yMain));
-        blockLabels.push({ id: eastBlk.id, x: bx0 + blockGap / 2, y: yMain - 54 });
+        blockLabels.push({ id: eastBlk.id, x: bx0 + blockGap / 2, y: yMain - 66 });
         st.signals
           .filter((s) => s.type === 'AUTO_BLOCK' && s.block_id === eastBlk.id)
           .forEach((absSig) => {
@@ -173,32 +195,32 @@ export const MimicPanel: React.FC<Props> = ({
             const protIdx = eastBlk.track_sections.indexOf(absSig.protected_track);
             if (appIdx >= 0 && protIdx >= 0) {
               const bx = bx0 + Math.max(appIdx, protIdx) * step;
-              signals.push({ id: absSig.id, x: bx, y: absSig.direction === 'EASTBOUND' ? yMain + 22 : yMain - 22, direction: absSig.direction, type: absSig.type });
+              signals.push({ id: absSig.id, x: bx, y: absSig.direction === 'EASTBOUND' ? yMain + 24 : yMain - 24, direction: absSig.direction, type: absSig.type });
             }
           });
       } else {
         const extE = st.tracks.find((tr) => tr.id.includes('EXT_E') || tr.id === 'TC_BLK_E');
-        if (extE) addSeg(extE.id, sx + stationWidth, yMain, sx + stationWidth + 75, yMain);
+        if (extE) addSeg(extE.id, sx + stationWidth, yMain, sx + stationWidth + 80, yMain);
       }
 
       const placeSig = (suffix: string, x: number, y: number) => {
         const s = findSig(suffix);
         if (s) signals.push({ id: s.id, x, y, direction: s.direction, type: s.type });
       };
-      placeSig('H_W', sx + 54, yMain + 22);
-      placeSig('E1', sx + 275, yMain + 22);
-      placeSig('E2', hasP103 ? sx + 226 : sx + 275, yLoop + 22);
-      placeSig('BLK_E_EXIT', sx + stationWidth - 4, yMain + 22);
-      placeSig('BUF_S3', sx + 375, ySiding + 16);
-      placeSig('H_E', sx + 356, yMain - 22);
-      placeSig('W1', sx + 135, yMain - 22);
-      placeSig('W2', sx + 135, yLoop - 22);
-      placeSig('SH_S3', sx + 305, ySiding - 18);
-      placeSig('BLK_W_EXIT', sx + 4, yMain - 22);
+      placeSig('H_W', sx + 58, yMain + 24);
+      placeSig('E1', sx + 302, yMain + 24);
+      placeSig('E2', hasP103 ? sx + 248 : sx + 302, yLoop + 24);
+      placeSig('BLK_E_EXIT', sx + stationWidth - 6, yMain + 24);
+      placeSig('BUF_S3', sx + 412, ySiding + 18);
+      placeSig('H_E', sx + 392, yMain - 24);
+      placeSig('W1', sx + 148, yMain - 24);
+      placeSig('W2', sx + 148, yLoop - 24);
+      placeSig('SH_S3', sx + 336, ySiding - 20);
+      placeSig('BLK_W_EXIT', sx + 6, yMain - 24);
     });
 
     const totalWidth = marginX * 2 + network.stations.length * stationWidth + (network.stations.length - 1) * blockGap;
-    return { segments, signals, points, crossings, stationBoxes, blockLabels, trackCoordMap, totalWidth, height: 280 };
+    return { segments, signals, points, crossings, stationBoxes, blockLabels, trackCoordMap, totalWidth, height: 325 };
   }, [network]);
 
   // Dynamic Station-Focus SVG ViewBox (zooms tightly onto any chosen station!)
@@ -362,9 +384,9 @@ export const MimicPanel: React.FC<Props> = ({
 
           {layout.stationBoxes.map((sb) => (
             <g key={sb.id}>
-              <rect x={sb.x} y={16} width={sb.w} height={layout.height - 26} rx={8} fill="#0f172a" fillOpacity={0.55} stroke={focusStationId === sb.id ? '#10b981' : '#1e293b'} strokeDasharray="4 4" />
+              <rect x={sb.x} y={14} width={sb.w} height={layout.height - 24} rx={8} fill="#0f172a" fillOpacity={0.55} stroke={focusStationId === sb.id ? '#10b981' : '#1e293b'} strokeDasharray="4 4" />
               <text
-                x={sb.x + sb.w / 2} y={34} textAnchor="middle" fill="#94a3b8" fontSize={11.5} fontWeight="bold"
+                x={sb.x + sb.w / 2} y={35} textAnchor="middle" fill="#e2e8f0" fontSize={13.5} fontWeight="bold"
                 onClick={() => setFocusStationId((cur) => (cur === sb.id ? 'ALL' : sb.id))}
                 className="cursor-pointer hover:fill-cyan-300"
               >
@@ -379,8 +401,8 @@ export const MimicPanel: React.FC<Props> = ({
             const label = dir === 'EASTBOUND' ? `${bl.id} ➔ EAST (ABS)` : dir === 'WESTBOUND' ? `WEST ⬅ ${bl.id} (ABS)` : `${bl.id} (FREE • ABS)`;
             return (
               <g key={bl.id}>
-                <rect x={bl.x - 74} y={bl.y - 11} width={148} height={20} rx={4} fill="#0f172a" stroke={dir ? '#f59e0b' : '#334155'} />
-                <text x={bl.x} y={bl.y + 3} textAnchor="middle" fill={dir ? '#fcd34d' : '#94a3b8'} fontSize={9.5} fontFamily="monospace">{label}</text>
+                <rect x={bl.x - 92} y={bl.y - 13} width={184} height={24} rx={5} fill="#0f172a" stroke={dir ? '#f59e0b' : '#475569'} strokeWidth={1.3} />
+                <text x={bl.x} y={bl.y + 3} textAnchor="middle" fill={dir ? '#fcd34d' : '#cbd5e1'} fontSize={11} fontWeight="bold" fontFamily="monospace">{label}</text>
               </g>
             );
           })}
@@ -391,7 +413,20 @@ export const MimicPanel: React.FC<Props> = ({
               <g key={seg.id}>
                 <line x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} stroke={style.stroke} strokeWidth={style.width} strokeLinecap="round" strokeDasharray={style.dashed ? '8 5' : undefined} className={style.dashed ? 'animate-fault' : undefined} />
                 {(seg.id.endsWith('M1') || seg.id.endsWith('L2') || seg.id.endsWith('S3')) && (
-                  <text x={(seg.x1 + seg.x2) / 2} y={seg.y1 - 8} textAnchor="middle" fill="#64748b" fontSize={9} fontFamily="monospace">{seg.id}</text>
+                  <text
+                    x={(seg.x1 + seg.x2) / 2}
+                    y={seg.y1 - 10}
+                    textAnchor="middle"
+                    fill="#cbd5e1"
+                    stroke="#020617"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                    fontSize={11}
+                    fontWeight="600"
+                    fontFamily="monospace"
+                  >
+                    {seg.id}
+                  </text>
                 )}
               </g>
             );
@@ -404,10 +439,23 @@ export const MimicPanel: React.FC<Props> = ({
             const isFault = st === 'FAULT_OPEN';
             return (
               <g key={lx.id}>
-                <rect x={lx.x - 6} y={lx.y - 26} width={12} height={52} fill="#1e293b" fillOpacity={0.7} />
-                <line x1={lx.x} y1={lx.y - 26} x2={lx.x} y2={lx.y + 26} stroke="#475569" strokeDasharray="3 3" />
-                <line x1={lx.x - 8} y1={lx.y - 16} x2={isClosed ? lx.x + 8 : lx.x - 16} y2={isClosed ? lx.y - 16 : lx.y - 28} stroke={isFault ? '#f97316' : isClosed ? '#ef4444' : '#22c55e'} strokeWidth={2.5} className={isFault ? 'animate-fault' : undefined} />
-                <text x={lx.x} y={lx.y - 31} textAnchor="middle" fill={isFault ? '#fb923c' : isClosed ? '#f87171' : '#94a3b8'} fontSize={7.5} fontFamily="monospace">{lx.id}:{isFault ? 'FAULT' : isClosed ? 'LOCKED' : 'OPEN'}</text>
+                <rect x={lx.x - 6} y={lx.y - 28} width={12} height={56} fill="#1e293b" fillOpacity={0.75} />
+                <line x1={lx.x} y1={lx.y - 28} x2={lx.x} y2={lx.y + 28} stroke="#475569" strokeDasharray="3 3" />
+                <line x1={lx.x - 8} y1={lx.y - 16} x2={isClosed ? lx.x + 8 : lx.x - 16} y2={isClosed ? lx.y - 16 : lx.y - 28} stroke={isFault ? '#f97316' : isClosed ? '#ef4444' : '#22c55e'} strokeWidth={2.8} className={isFault ? 'animate-fault' : undefined} />
+                <text
+                  x={lx.x}
+                  y={lx.y - 34}
+                  textAnchor="middle"
+                  fill={isFault ? '#fb923c' : isClosed ? '#f87171' : '#cbd5e1'}
+                  stroke="#020617"
+                  strokeWidth={3}
+                  paintOrder="stroke"
+                  fontSize={9.5}
+                  fontWeight="600"
+                  fontFamily="monospace"
+                >
+                  {lx.id}:{isFault ? 'FAULT' : isClosed ? 'LOCKED' : 'OPEN'}
+                </text>
               </g>
             );
           })}
@@ -422,8 +470,8 @@ export const MimicPanel: React.FC<Props> = ({
               <g key={pt.id} onClick={() => handlePointClick(pt.id)} className="cursor-pointer">
                 <line x1={pt.reverseSeg[0]} y1={pt.reverseSeg[1]} x2={pt.reverseSeg[2]} y2={pt.reverseSeg[3]} stroke={pos === 'REVERSE' ? (faulted ? '#f97316' : tStyle.stroke) : '#1e293b'} strokeWidth={pos === 'REVERSE' ? 5 : 2.5} />
                 <line x1={pt.normalSeg[0]} y1={pt.normalSeg[1]} x2={pt.normalSeg[2]} y2={pt.normalSeg[3]} stroke={pos === 'NORMAL' ? (faulted ? '#f97316' : tStyle.stroke) : '#1e293b'} strokeWidth={pos === 'NORMAL' ? 5 : 2.5} />
-                <rect x={pt.x - 24} y={pt.y + 34} width={48} height={15} rx={3} fill={faulted ? '#7c2d12' : locked ? '#064e3b' : '#1e293b'} stroke={faulted ? '#f97316' : locked ? '#34d399' : '#475569'} />
-                <text x={pt.x} y={pt.y + 44} textAnchor="middle" fill="#e2e8f0" fontSize={8} fontFamily="monospace">{pt.id.replace('P_', '')}:{pos === 'NORMAL' ? 'N' : pos === 'REVERSE' ? 'R' : '!'}</text>
+                <rect x={pt.x - 31} y={pt.y + 44} width={62} height={19} rx={4} fill={faulted ? '#7c2d12' : locked ? '#064e3b' : '#1e293b'} stroke={faulted ? '#f97316' : locked ? '#34d399' : '#64748b'} strokeWidth={1.2} />
+                <text x={pt.x} y={pt.y + 57} textAnchor="middle" fill="#f8fafc" fontSize={10} fontWeight="bold" fontFamily="monospace">{pt.id.replace('P_', '')}:{pos === 'NORMAL' ? 'N' : pos === 'REVERSE' ? 'R' : '!'}</text>
               </g>
             );
           })}
@@ -452,9 +500,9 @@ export const MimicPanel: React.FC<Props> = ({
               const isSelected = selectedTrainId === tr.config.id;
               const pillFill = isATP ? '#dc2626' : tr.config.train_type === 'FREIGHT' ? '#d97706' : '#2563eb';
               return (
-                <g key={tr.config.id} transform={`translate(${tx}, ${ty - 14})`} onClick={() => onSelectTrain(tr.config.id)} className="cursor-pointer">
-                  <rect x={-36} y={-10} width={72} height={18} rx={9} fill={pillFill} stroke={isSelected ? '#22d3ee' : '#ffffff'} strokeWidth={isSelected ? 2.2 : 1.1} className={isATP ? 'animate-pulse' : undefined} />
-                  <text x={0} y={2} textAnchor="middle" fill="#ffffff" fontSize={8.5} fontWeight="bold" fontFamily="monospace">{tr.config.id} {Math.round(tr.speed_kmh)}</text>
+                <g key={tr.config.id} transform={`translate(${tx}, ${ty - 16})`} onClick={() => onSelectTrain(tr.config.id)} className="cursor-pointer">
+                  <rect x={-44} y={-11} width={88} height={21} rx={10} fill={pillFill} stroke={isSelected ? '#22d3ee' : '#ffffff'} strokeWidth={isSelected ? 2.4 : 1.2} className={isATP ? 'animate-pulse' : undefined} />
+                  <text x={0} y={3} textAnchor="middle" fill="#ffffff" fontSize={10.5} fontWeight="bold" fontFamily="monospace">{tr.config.id} {Math.round(tr.speed_kmh)}</text>
                 </g>
               );
             })}

@@ -261,8 +261,8 @@ func (e *Engine) recomputeAllAspectsV2() {
 			if sig.Config.Type != model.SignalAutomaticBlock {
 				continue
 			}
-			// APB opposing direction tumble-down on single-track block
-			if blk, ok := e.Blocks[sig.Config.BlockID]; ok && blk.Config.SingleTrack {
+			// APB opposing direction tumble-down on any shared physical block
+			if blk, ok := e.Blocks[sig.Config.BlockID]; ok {
 				if blk.DirectionLock != "" && blk.DirectionLock != sig.Config.Direction {
 					sig.Aspect = model.AspectRed
 					continue
