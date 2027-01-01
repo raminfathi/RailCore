@@ -537,6 +537,18 @@ export const MimicPanel: React.FC<Props> = ({
             ))}
           </>
         )}
+        {(state.trains ?? []).some((tr) => tr.status === 'SCHEDULED' && (tr.config.spawn_time_sec ?? 0) <= state.sim_time_sec) && (
+          <div className="ms-auto flex flex-wrap items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-950/40 px-2.5 py-0.5 text-[11px] text-amber-200">
+            <span className="font-semibold">{t('portalQueue')}:</span>
+            {(state.trains ?? [])
+              .filter((tr) => tr.status === 'SCHEDULED' && (tr.config.spawn_time_sec ?? 0) <= state.sim_time_sec)
+              .map((tr) => (
+                <span dir="ltr" key={tr.config.id} className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                  {tr.config.id} ({tr.config.direction === 'EASTBOUND' ? '➔' : '⬅'})
+                </span>
+              ))}
+          </div>
+        )}
       </div>
     </section>
   );

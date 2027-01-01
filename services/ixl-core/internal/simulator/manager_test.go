@@ -64,3 +64,98 @@ func TestSafeSpawnWaitsUntilFeederTrackIsClear(t *testing.T) {
 		t.Fatalf("VITAL VIOLATION: spawning onto occupied feeder track caused %d collisions", snap.CollisionCount)
 	}
 }
+
+func TestMultipleBurstSpawnedTrainsNeverStackBeforeStation(t *testing.T) {
+	sim := loadCorridorSim(t, simulator.DefaultCorridorTimetable())
+
+	// Burst-spawn 4 extra eastbound trains back-to-back from the same outer entry track
+	for i := 1; i <= 4; i++ {
+		_, err := sim.AddTrain(simulator.TrainConfig{
+			ID:           "BURST-" + string(rune('0'+i)),
+			Name:         "Burst Express",
+			TrainType:    "PASSENGER",
+			Direction:    model.DirEastbound,
+			MaxSpeedKmh:  120,
+			LengthM:      280,
+			SpawnTimeSec: float64(i * 5),
+		})
+		if err != nil {
+			t.Fatalf("AddTrain burst %d failed: %v", i, err)
+		}
+	}
+
+	// Simulate up to 6000s (12000 ticks) -> ALL 8 trains (4 default + 4 burst Eastbound) MUST complete with 0 collisions and 0 deadlocks!
+	completedAt := 0.0
+	for step := 0; step < 12000; step++ {
+		sim.Step(0.5)
+		allDone := true
+		for _, tr := range sim.Trains {
+			if tr.Status != simulator.TrainCompleted {
+				allDone = false
+				break
+			}
+		}
+		if allDone {
+			completedAt = sim.SimTimeSec
+			break
+		}
+	}
+	snap := sim.Snapshot()
+	if snap.CollisionCount != 0 {
+		t.Fatalf("VITAL VIOLATION: burst-spawned trains stacked/collided (%d collisions)", snap.CollisionCount)
+	}
+	for _, tr := range snap.Trains {
+		if tr.Status != simulator.TrainCompleted {
+			t.Fatalf("DEADLOCK DETECTED under burst load at t=%.1fs: train %s stuck at %s (status=%s, km=%.2f, v=%.1f)",
+				snap.SimTimeSec, tr.Config.ID, tr.CurrentTrackID, tr.Status, tr.KmPosition, tr.SpeedKmh)
+		}
+	}
+	t.Logf("8-train unidirectional burst completed cleanly in %.1fs with 0 collisions and 0 deadlocks", completedAt)
+}
+
+func TestBidirectionalBurstSpawnZeroDeadlockZeroCollisions(t *testing.T) {
+	sim := loadCorridorSim(t, simulator.DefaultCorridorTimetable())
+
+	// Stress test: burst-spawn 3 Eastbound + 3 Westbound trains AT THE SAME TIME (10 trains total on 3-station single-track!)
+	for i := 1; i <= 3; i++ {
+		if _, err := sim.AddTrain(simulator.TrainConfig{
+			ID: "EB-BURST-" + string(rune('0'+i)), Name: "EB Burst", TrainType: "PASSENGER",
+			Direction: model.DirEastbound, MaxSpeedKmh: 120, LengthM: 280, SpawnTimeSec: float64(i * 5),
+		}); err != nil {
+			t.Fatalf("AddTrain EB %d failed: %v", i, err)
+		}
+		if _, err := sim.AddTrain(simulator.TrainConfig{
+			ID: "WB-BURST-" + string(rune('0'+i)), Name: "WB Burst", TrainType: "PASSENGER",
+			Direction: model.DirWestbound, MaxSpeedKmh: 120, LengthM: 280, SpawnTimeSec: float64(i * 5),
+		}); err != nil {
+			t.Fatalf("AddTrain WB %d failed: %v", i, err)
+		}
+	}
+
+	completedAt := 0.0
+	for step := 0; step < 16000; step++ {
+		sim.Step(0.5)
+		allDone := true
+		for _, tr := range sim.Trains {
+			if tr.Status != simulator.TrainCompleted {
+				allDone = false
+				break
+			}
+		}
+		if allDone {
+			completedAt = sim.SimTimeSec
+			break
+		}
+	}
+	snap := sim.Snapshot()
+	if snap.CollisionCount != 0 {
+		t.Fatalf("VITAL VIOLATION: bidirectional burst caused %d collisions", snap.CollisionCount)
+	}
+	for _, tr := range snap.Trains {
+		if tr.Status != simulator.TrainCompleted {
+			t.Fatalf("DEADLOCK DETECTED under 10-train bidirectional burst at t=%.1fs: train %s stuck at %s (status=%s, km=%.2f, v=%.1f)",
+				snap.SimTimeSec, tr.Config.ID, tr.CurrentTrackID, tr.Status, tr.KmPosition, tr.SpeedKmh)
+		}
+	}
+	t.Logf("10-train bidirectional burst completed cleanly in %.1fs with 0 collisions and 0 deadlocks", completedAt)
+}

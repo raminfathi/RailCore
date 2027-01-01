@@ -42,6 +42,7 @@ export const dict = {
     zoomFocus: 'Zoom Station:',
     lockedRoutes: 'Locked Routes',
     queuedRoutes: 'Queued',
+    portalQueue: 'Portal Staging (Anti-Deadlock)',
     clickExit: 'Click Exit Signal',
 
     // Marey Graph
@@ -254,6 +255,7 @@ export const dict = {
     zoomFocus: 'زوم ایستگاه:',
     lockedRoutes: 'مسیرهای قفل‌شده',
     queuedRoutes: 'در صف',
+    portalQueue: 'صف ایمن ورودی (ضد قفل‌شدگی)',
     clickExit: 'سیگنال خروج را انتخاب کنید',
 
     // Marey Graph

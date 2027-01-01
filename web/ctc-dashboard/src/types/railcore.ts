@@ -182,6 +182,7 @@ export interface TrainRuntime {
     direction: Direction;
     length_m: number;
     max_speed_kmh: number;
+    spawn_time_sec?: number;
     stops: TimetableStop[];
   };
   status: string;

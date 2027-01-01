@@ -333,7 +333,7 @@ func (s *Simulator) Step(dtSec float64) {
 	for _, id := range ids {
 		tr := s.Trains[id]
 		if tr.Status == TrainScheduled && s.SimTimeSec >= tr.Config.SpawnTimeSec {
-			if !s.isTrackOccupiedByActiveTrain(tr.Config.StartTrackID) {
+			if s.canSafelySpawnAtPortal(tr) {
 				s.spawnTrain(tr)
 			}
 		}
@@ -384,6 +384,176 @@ func (s *Simulator) isTrackOccupiedByActiveTrain(trackID string) bool {
 		}
 	}
 	return false
+}
+
+func (s *Simulator) isTrackOccupiedByOtherTrain(trackID, selfID string) bool {
+	for _, other := range s.Trains {
+		if other.Config.ID == selfID || other.Status == TrainScheduled || other.Status == TrainCompleted {
+			continue
+		}
+		if other.CurrentTrackID == trackID {
+			return true
+		}
+		for _, tid := range other.OccupiedTracks {
+			if tid == trackID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *Simulator) hasPendingOrActiveOpposingTrain(dir model.Direction) bool {
+	for _, other := range s.Trains {
+		if other.Status == TrainCompleted {
+			continue
+		}
+		if other.Config.Direction != dir {
+			return true
+		}
+	}
+	return false
+}
+
+// stationPlatformStats returns total platforms, free platforms (accounting for trains already inside
+// or approaching this station's entry throat and faulted track circuits), and same-direction count.
+func (s *Simulator) stationPlatformStats(stationID string, dir model.Direction, excludeTrainID string) (totalPlat, freePlat, sameDir int) {
+	platIDs := make(map[string]bool)
+	baseKm := 0.0
+	for _, st := range s.Net.Stations {
+		if st.ID == stationID {
+			baseKm = st.KmPosition
+			for _, t := range st.Tracks {
+				if strings.Contains(t.Role, "PLATFORM") {
+					totalPlat++
+					platIDs[t.ID] = true
+				}
+			}
+			break
+		}
+	}
+	if totalPlat == 0 {
+		return 0, 0, 0
+	}
+
+	claimed := 0
+	platOccupiedByAnyTrain := make(map[string]bool)
+	for _, other := range s.Trains {
+		if other.Status == TrainScheduled || other.Status == TrainCompleted {
+			continue
+		}
+		onPlat := false
+		if platIDs[other.CurrentTrackID] {
+			onPlat = true
+			platOccupiedByAnyTrain[other.CurrentTrackID] = true
+		}
+		for _, tid := range other.OccupiedTracks {
+			if platIDs[tid] {
+				onPlat = true
+				platOccupiedByAnyTrain[tid] = true
+			}
+		}
+		if other.Config.ID == excludeTrainID {
+			continue
+		}
+		claims := onPlat
+		if !claims {
+			if om, ok := s.tracksByID[other.CurrentTrackID]; ok && om.stationID == stationID {
+				if (other.Config.Direction == model.DirEastbound && om.kmEast <= baseKm+0.251) ||
+					(other.Config.Direction == model.DirWestbound && om.kmWest >= baseKm-0.251) {
+					claims = true
+				}
+			}
+		}
+		if claims {
+			claimed++
+			if other.Config.Direction == dir {
+				sameDir++
+			}
+		}
+	}
+	// Account for fault-occupied platform track circuits with no train on them
+	for pid := range platIDs {
+		if !platOccupiedByAnyTrain[pid] && !s.Engine.IsTrackFree(pid) {
+			claimed++
+		}
+	}
+
+	freePlat = totalPlat - claimed
+	if freePlat < 0 {
+		freePlat = 0
+	}
+	return totalPlat, freePlat, sameDir
+}
+
+// canAdmitDirectionToStation enforces Banker's Algorithm crossing-pocket reservation:
+// when opposing trains exist or are scheduled in the corridor, same-direction trains may claim at most
+// (P - 1) platforms at any station with P >= 2 platforms, keeping >= 1 passing pocket always open.
+func (s *Simulator) canAdmitDirectionToStation(stationID string, dir model.Direction, excludeTrainID string) bool {
+	totalPlat, freePlat, sameDir := s.stationPlatformStats(stationID, dir, excludeTrainID)
+	if freePlat <= 0 {
+		return false
+	}
+	if totalPlat >= 2 && s.hasPendingOrActiveOpposingTrain(dir) {
+		if sameDir >= totalPlat-1 {
+			return false
+		}
+	}
+	return true
+}
+
+// canSafelySpawnAtPortal prevents terminal-portal deadlocks by staging excess trains in SCHEDULED
+// until entry tracks are clear, no opposing train is exiting through this portal, and station buffer has room.
+func (s *Simulator) canSafelySpawnAtPortal(tr *TrainRuntime) bool {
+	startID := tr.Config.StartTrackID
+	if s.isTrackOccupiedByActiveTrain(startID) {
+		return false
+	}
+	meta, ok := s.tracksByID[startID]
+	if !ok {
+		return false
+	}
+	// Approach track immediately ahead of feeder track must also be clear
+	nextTrack := meta.track.EastTrack
+	if tr.Config.Direction == model.DirWestbound {
+		nextTrack = meta.track.WestTrack
+	}
+	if nextTrack != "" && s.isTrackOccupiedByActiveTrain(nextTrack) {
+		return false
+	}
+
+	entryStationID := meta.stationID
+	if entryStationID == "" && nextTrack != "" {
+		entryStationID = s.tracksByID[nextTrack].stationID
+	}
+	if entryStationID == "" {
+		return true
+	}
+
+	// Never clog the terminal entry/exit portal while an opposing train is inside or arriving at this terminal to exit!
+	for _, other := range s.Trains {
+		if other.Status == TrainScheduled || other.Status == TrainCompleted || other.Config.Direction == tr.Config.Direction {
+			continue
+		}
+		if om, exists := s.tracksByID[other.CurrentTrackID]; exists && om.stationID == entryStationID {
+			return false
+		}
+		for _, b := range s.Net.InterstationBlocks {
+			approachingPortal := (other.Config.Direction == model.DirWestbound && b.WestStation == entryStationID) ||
+				(other.Config.Direction == model.DirEastbound && b.EastStation == entryStationID)
+			if !approachingPortal {
+				continue
+			}
+			for _, bt := range b.TrackSections {
+				if other.CurrentTrackID == bt {
+					return false
+				}
+			}
+		}
+	}
+
+	// Banker's headroom check: ensure entry station can admit this direction without filling the opposing crossing pocket
+	return s.canAdmitDirectionToStation(entryStationID, tr.Config.Direction, tr.Config.ID)
 }
 
 func (s *Simulator) spawnTrain(tr *TrainRuntime) {
@@ -477,6 +647,7 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 		}
 	}
 
+	allowOccupiedEntry := false
 	if hasSig && sig.Type != model.SignalBlockBoundary {
 		aspect := s.Engine.GetSignalAspect(sig.ID)
 		switch aspect {
@@ -490,6 +661,7 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 			targetSpeedMS = math.Min(targetSpeedMS, 85.0/3.6)
 		case model.AspectCallingOn, model.AspectShuntProceed:
 			targetSpeedMS = math.Min(targetSpeedMS, 20.0/3.6)
+			allowOccupiedEntry = true
 		}
 	} else if !hasSig && s.nextTrackForTrain(tr) == "" {
 		if distToTrackEnd <= 20.0 {
@@ -498,6 +670,17 @@ func (s *Simulator) stepTrainPhysics(tr *TrainRuntime, dtSec float64) {
 			tr.Status = TrainCompleted
 			tr.OccupiedTracks = []string{}
 			return
+		}
+	}
+
+	// Block-to-block headway safety guard: NEVER rear-end or stack onto another train
+	// across an unsignaled boundary (e.g., EXT_W -> APP_W or block exit -> station approach).
+	if !tr.SPADActive && !allowOccupiedEntry {
+		if nxt := s.nextTrackForTrain(tr); nxt != "" && s.isTrackOccupiedByOtherTrain(nxt, tr.Config.ID) {
+			mustStopAtTrackEnd = true
+			if !hasSig {
+				tr.NextSignalAspect = "RED"
+			}
 		}
 	}
 
@@ -570,6 +753,23 @@ func (s *Simulator) advanceTrainDistance(tr *TrainRuntime, deltaM float64) {
 			tr.SpeedKmh = 0
 			tr.OccupiedTracks = []string{}
 			return
+		}
+
+		// Hard physical protection: never cross into a track occupied by another train
+		// unless explicitly authorized by CALLING_ON / SHUNT aspect or active SPAD test.
+		allowOcc := tr.SPADActive
+		if sig, hasSig := s.exitSigLookup[fmt.Sprintf("%s:%s", tr.Config.Direction, tr.CurrentTrackID)]; hasSig {
+			asp := s.Engine.GetSignalAspect(sig.ID)
+			if asp == model.AspectCallingOn || asp == model.AspectShuntProceed {
+				allowOcc = true
+			}
+		}
+		if !allowOcc && s.isTrackOccupiedByOtherTrain(nxt, tr.Config.ID) {
+			tr.TrackOffsetM = meta.track.LengthM - 1.0
+			tr.SpeedMS = 0
+			tr.SpeedKmh = 0
+			tr.Status = TrainWaitingSig
+			break
 		}
 
 		overflow := tr.TrackOffsetM - meta.track.LengthM
@@ -720,7 +920,12 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 	})
 
 	for _, cand := range candidates {
-		if cand.ExitBlockID != "" && !s.targetStationHasFreePlatform(cand.ExitBlockID, cand.Direction) {
+		// Banker's Algorithm anti-deadlock guard when entering a station via Home signal:
+		// never allow same-direction trains to occupy all platforms if an opposing train is active/pending!
+		if sig.Type == model.SignalHome && !s.canAdmitDirectionToStation(cand.StationID, tr.Config.Direction, tr.Config.ID) {
+			continue
+		}
+		if cand.ExitBlockID != "" && !s.targetStationHasFreePlatform(cand.ExitBlockID, cand.Direction, tr.Config.ID) {
 			continue
 		}
 		res := s.Engine.CallRoute(cand.EntrySignal, cand.ExitSignal, model.ClassMain)
@@ -729,7 +934,7 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 			if sig.Type == model.SignalHome && isNonStopStation {
 				for _, dep := range s.Engine.ControlTable.Routes {
 					if dep.EntrySignal == cand.ExitSignal && dep.MovementClass == model.ClassMain {
-						if dep.ExitBlockID == "" || s.targetStationHasFreePlatform(dep.ExitBlockID, dep.Direction) {
+						if dep.ExitBlockID == "" || s.targetStationHasFreePlatform(dep.ExitBlockID, dep.Direction, tr.Config.ID) {
 							_ = s.Engine.CallRoute(dep.EntrySignal, dep.ExitSignal, model.ClassMain)
 						}
 						break
@@ -741,7 +946,7 @@ func (s *Simulator) runARSForTrain(tr *TrainRuntime) {
 	}
 }
 
-func (s *Simulator) targetStationHasFreePlatform(blockID string, dir model.Direction) bool {
+func (s *Simulator) targetStationHasFreePlatform(blockID string, dir model.Direction, selfID string) bool {
 	var targetStationID string
 	for _, b := range s.Net.InterstationBlocks {
 		if b.ID == blockID {
@@ -757,25 +962,17 @@ func (s *Simulator) targetStationHasFreePlatform(blockID string, dir model.Direc
 		return true
 	}
 
-	freePlatforms := 0
-	for _, st := range s.Net.Stations {
-		if st.ID == targetStationID {
-			for _, t := range st.Tracks {
-				if strings.Contains(t.Role, "PLATFORM") && s.Engine.IsTrackFree(t.ID) {
-					freePlatforms++
-				}
-			}
-		}
-	}
+	totalPlat, freePlatforms, sameDirAtTarget := s.stationPlatformStats(targetStationID, dir, selfID)
 	if freePlatforms <= 0 {
 		return false
 	}
 
 	// Reserve platform capacity for trains ALREADY traveling toward targetStationID in adjacent blocks
-	// to mathematically prevent station-saturation deadlocks under disruption.
+	// AND enforce Banker's Algorithm (P - 1) same-direction cap so an opposing crossing pocket stays free!
 	inboundCount := 0
+	inboundSameDir := 0
 	for _, tr := range s.Trains {
-		if tr.Status == TrainScheduled || tr.Status == TrainCompleted {
+		if tr.Status == TrainScheduled || tr.Status == TrainCompleted || tr.Config.ID == selfID {
 			continue
 		}
 		for _, b := range s.Net.InterstationBlocks {
@@ -787,12 +984,23 @@ func (s *Simulator) targetStationHasFreePlatform(blockID string, dir model.Direc
 			for _, bt := range b.TrackSections {
 				if tr.CurrentTrackID == bt {
 					inboundCount++
+					if tr.Config.Direction == dir {
+						inboundSameDir++
+					}
 					break
 				}
 			}
 		}
 	}
-	return freePlatforms > inboundCount
+	if freePlatforms <= inboundCount {
+		return false
+	}
+	if totalPlat >= 2 && s.hasPendingOrActiveOpposingTrain(dir) {
+		if sameDirAtTarget+inboundSameDir >= totalPlat-1 {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Simulator) syncOccupancyAndVerifySafety(trainIDs []string) {
